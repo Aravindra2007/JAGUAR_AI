@@ -58,7 +58,7 @@ APP_ALIASES = {
     "calc": "calc",
     "paint": "mspaint",
     "mspaint": "mspaint",
-    "vscode": "code",
+    "vscode": "code",   
     "code": "code",
     "vs code": "code",
     "command prompt": "cmd",
@@ -107,29 +107,28 @@ _SAFE_SHELL_RX = re.compile(r"^[A-Za-z0-9 _./:\\-]+$")
 # Helpers
 # ---------------------------------
 
-def _resolve_under_workspace(workspace_dir: str, path: str) -> str:
-    """Resolve `path` (absolute or relative) into an absolute path and
-    confirm it stays under `workspace_dir`. Returns the absolute path.
+def _resolve_under_workspace(path: str = ".") -> str:
+    workspace = state.get_workspace_dir()  # Use your existing workspace getter
 
-    Raises ValueError if the resolved path escapes the workspace.
-    """
-    workspace_abs = os.path.realpath(os.path.abspath(workspace_dir))
+    # Expand ~ and ~/Documents
+    workspace = os.path.expanduser(workspace or "~")
 
-    if os.path.isabs(path):
-        candidate = os.path.realpath(os.path.abspath(path))
-    else:
-        candidate = os.path.realpath(os.path.abspath(os.path.join(workspace_abs, path)))
+    # Normalize and resolve the workspace
+    workspace = os.path.realpath(os.path.abspath(workspace))
 
+    # Resolve requested path
+    target = os.path.realpath(
+        os.path.abspath(os.path.join(workspace, path))
+    )
+
+    # Prevent path traversal outside workspace
     try:
-        common = os.path.commonpath([candidate, workspace_abs])
+        if os.path.commonpath([workspace, target]) != workspace:
+            raise ValueError("Access outside workspace is not allowed")
     except ValueError:
-        # Different drives on Windows, etc.
-        raise ValueError("Path is outside the workspace.")
+        raise ValueError("Access outside workspace is not allowed")
 
-    if common != workspace_abs:
-        raise ValueError("Path is outside the workspace.")
-
-    return candidate
+    return target
 
 
 def _format_dir_listing(workspace_dir: str, abs_path: str) -> str:
@@ -278,8 +277,8 @@ def read_file(path: str, workspace_dir: str) -> ToolOutcome:
                 content = fh.read(WORKSPACE_MAX_READ_CHARS)
         except OSError as e:
             return ToolOutcome(text=f"Could not read file: {e}", mutating=False, confirmation_prompt=None, success=False)
-
-    if len(content) == WORKSPACE_MAX_READ_CHARS:
+    content = content or ""
+    if len(content) > WORKSPACE_MAX_READ_CHARS:
         content += "\n\n[...truncated]"
 
     return ToolOutcome(text=content, mutating=False, confirmation_prompt=None)

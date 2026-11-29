@@ -156,12 +156,18 @@ def status():
     })
 
 
+
 @app.route("/set-llm-config", methods=["POST"])
 @login_required
 def set_llm_config():
     data = request.get_json() or {}
 
     config = {"enabled": True}
+
+    workspace_dir = os.path.expanduser(
+        data.get("workspace_dir") or "~"
+    )
+
     config.update({
         "provider": data.get("provider"),
         "model": data.get("model"),
@@ -169,13 +175,19 @@ def set_llm_config():
         "system_prompt": "You are Jaguar AI",
         "ollama_host": "http://localhost:11434",
         "tools_enabled": bool(data.get("tools_enabled", False)),
-        "workspace_dir": data.get("workspace_dir") or "~",
+        "workspace_dir": os.path.abspath(workspace_dir),
     })
+
     if data.get("api_key"):
         config["api_key"] = data["api_key"]
-    state.set_llm_config(user_id=str(current_user.id), **config)
+
+    state.set_llm_config(
+        user_id=str(current_user.id),
+        **config
+    )
 
     return {"success": True}
+
 
 # ---------------------------------
 # Chat History (typed + spoken)
