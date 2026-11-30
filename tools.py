@@ -107,28 +107,29 @@ _SAFE_SHELL_RX = re.compile(r"^[A-Za-z0-9 _./:\\-]+$")
 # Helpers
 # ---------------------------------
 
-def _resolve_under_workspace(path: str = ".") -> str:
-    workspace = state.get_workspace_dir()  # Use your existing workspace getter
+def _resolve_under_workspace(workspace_dir: str, path: str) -> str:
+    """Resolve `path` (absolute or relative) into an absolute path and
+    confirm it stays under `workspace_dir`. Returns the absolute path.
 
-    # Expand ~ and ~/Documents
-    workspace = os.path.expanduser(workspace or "~")
+    Raises ValueError if the resolved path escapes the workspace.
+    """
+    workspace_abs = os.path.realpath(os.path.abspath(workspace_dir))
 
-    # Normalize and resolve the workspace
-    workspace = os.path.realpath(os.path.abspath(workspace))
+    if os.path.isabs(path):
+        candidate = os.path.realpath(os.path.abspath(path))
+    else:
+        candidate = os.path.realpath(os.path.abspath(os.path.join(workspace_abs, path)))
 
-    # Resolve requested path
-    target = os.path.realpath(
-        os.path.abspath(os.path.join(workspace, path))
-    )
-
-    # Prevent path traversal outside workspace
     try:
-        if os.path.commonpath([workspace, target]) != workspace:
-            raise ValueError("Access outside workspace is not allowed")
+        common = os.path.commonpath([candidate, workspace_abs])
     except ValueError:
-        raise ValueError("Access outside workspace is not allowed")
+        # Different drives on Windows, etc.
+        raise ValueError("Path is outside the workspace.")
 
-    return target
+    if common != workspace_abs:
+        raise ValueError("Path is outside the workspace.")
+
+    return candidate
 
 
 def _format_dir_listing(workspace_dir: str, abs_path: str) -> str:
@@ -152,6 +153,31 @@ def _format_dir_listing(workspace_dir: str, abs_path: str) -> str:
         lines.append("  ".join(cell.ljust(widths[i]) for i, cell in enumerate(row)))
     header = f"Directory listing of {abs_path} (workspace: {workspace_dir}):"
     return header + "\n" + "\n".join(lines)
+
+
+def _shell_process_args(command: str) -> list:
+    if os.name != "nt":
+        return command.split()
+
+    parts = command.split(maxsplit=1)
+    head = parts[0].lower()
+    arguments = parts[1] if len(parts) > 1 else ""
+    if head == "ls":
+        head = "dir"
+    elif head == "pwd":
+        head = "cd"
+    if head in {"dir", "echo", "time", "date", "cd"}:
+        if head in {"time", "date"} and not arguments:
+            arguments = "/t"
+        shell_command = f"{head} {arguments}".rstrip()
+        return [
+            os.environ.get("COMSPEC") or "cmd.exe",
+            "/d",
+            "/c",
+            shell_command,
+        ]
+
+    return command.split()
 
 
 # ---------------------------------
@@ -1040,7 +1066,7 @@ def run_confirmed(
         try:
             import subprocess
             completed = subprocess.run(
-                command.split(),
+                _shell_process_args(command),
                 shell=False,
                 capture_output=True,
                 text=True,

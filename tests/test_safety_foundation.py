@@ -9,6 +9,7 @@ from listener import CONFIRMATION_LISTEN_ATTEMPTS, VoiceListener
 import state
 from router import CommandRouter
 from tool_executor import ToolExecutor
+from tools import _shell_process_args
 
 
 class ToolExecutorSafetyTests(unittest.TestCase):
@@ -116,6 +117,27 @@ class ToolExecutorSafetyTests(unittest.TestCase):
         result = self.executor.execute_confirmed("expired-token", "yes")
 
         self.assertIn("Confirmation expired", result)
+
+
+class WindowsShellCommandTests(unittest.TestCase):
+    def test_windows_builtins_and_aliases_use_cmd(self):
+        comspec = os.environ.get("COMSPEC") or "cmd.exe"
+        cases = {
+            "dir": "dir",
+            "echo hello world": "echo hello world",
+            "time": "time /t",
+            "date": "date /t",
+            "ls": "dir",
+            "pwd": "cd",
+        }
+
+        with patch("tools.os.name", "nt"):
+            for command, expected_command in cases.items():
+                with self.subTest(command=command):
+                    self.assertEqual(
+                        _shell_process_args(command),
+                        [comspec, "/d", "/c", expected_command],
+                    )
 
 
 class ExplicitRoutingTests(unittest.TestCase):

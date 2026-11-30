@@ -124,7 +124,7 @@ def command():
     state.set_status("Idle")
     state.set_text(response if isinstance(response, str) else "Awaiting confirmation.")
     if isinstance(response, str):
-        state.add_history(text, response)
+        state.add_history(text, response, user_id=str(current_user.id))
     else:
         state.add_web_pending_confirmation(current_user.id, text, response)
 
@@ -207,7 +207,7 @@ def get_history():
     except Exception as e:
         # Fall back to in-memory history when Firebase is unavailable.
         print(f"[history] Firebase read failed, using in-memory: {e}")
-        history = state.get_history()
+        history = state.get_history(user_id=str(current_user.id))
         history.extend(state.get_web_pending_confirmations(current_user.id))
         return jsonify(history)
 
@@ -220,7 +220,7 @@ def get_history():
 @login_required
 def clear():
 
-    state.clear_history()
+    state.clear_history(user_id=str(current_user.id))
     state.clear_web_pending_confirmations(current_user.id)
     state.set_text("Conversation Cleared.")
     try:
@@ -584,7 +584,7 @@ def memory_item(memory_id: str):
 @login_required
 def start():
     state.set_current_user(current_user.id, current_user.username)
-    listener.start_listening()
+    listener.start_listening(user_id=str(current_user.id))
 
     return jsonify({"success": True})
 
@@ -645,7 +645,9 @@ def confirm():
         prompt = (response.get("envelope") or {}).get("prompt", "Awaiting confirmation.")
         state.set_text(f"[Awaiting confirmation] {prompt}")
     else:
-        state.add_history("[tool action]", response)
+        state.add_history(
+            "[tool action]", response, user_id=str(current_user.id)
+        )
         state.set_text(response)
 
     return jsonify({"response": response})

@@ -17,7 +17,7 @@ _lock = threading.Lock()
 
 _current_status = "Idle"
 _current_text = "Welcome to Jaguar AI"
-_history = []
+_history = {}
 _web_pending_confirmations = {}
 _muted = False
 
@@ -162,17 +162,23 @@ def set_text(text):
         _current_text = text
 
 
-def add_history(user_text, assistant_text):
+def _history_key(user_id=None):
+    return str(user_id or get_current_user_id() or "")
+
+
+def add_history(user_text, assistant_text, user_id=None):
+    key = _history_key(user_id)
     with _lock:
-        _history.append({
+        _history.setdefault(key, []).append({
             "user": user_text,
             "assistant": assistant_text
         })
 
 
-def update_pending_confirmation_history(token, assistant_text):
+def update_pending_confirmation_history(token, assistant_text, user_id=None):
+    key = _history_key(user_id)
     with _lock:
-        for entry in reversed(_history):
+        for entry in reversed(_history.get(key, [])):
             assistant = entry.get("assistant")
             envelope = assistant.get("envelope", {}) if isinstance(assistant, dict) else {}
             if (
@@ -185,9 +191,10 @@ def update_pending_confirmation_history(token, assistant_text):
         return False
 
 
-def clear_history():
+def clear_history(user_id=None):
+    key = _history_key(user_id)
     with _lock:
-        _history.clear()
+        _history.pop(key, None)
 
 
 def get_status():
@@ -195,9 +202,10 @@ def get_status():
         return _current_status, _current_text
 
 
-def get_history():
+def get_history(user_id=None):
+    key = _history_key(user_id)
     with _lock:
-        return list(_history)
+        return list(_history.get(key, []))
 
 
 def add_web_pending_confirmation(user_id, user_text, response):

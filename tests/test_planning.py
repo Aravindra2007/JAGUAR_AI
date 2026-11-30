@@ -3,6 +3,7 @@ import tempfile
 import unittest
 from unittest.mock import patch
 
+from jaguar_core import memory
 from plan_executor import PlanValidationError, execute_plan, resume_plan, validate_plan
 from router import CommandRouter
 import state
@@ -437,6 +438,80 @@ class PlanExecutionTests(unittest.TestCase):
 
 
 class PlannerRoutingIntegrationTests(unittest.TestCase):
+    def test_chat_context_uses_only_the_requested_users_history(self):
+        user_a = "history-owner-a"
+        user_b = "history-owner-b"
+        state.add_history("private A", "reply A", user_id=user_a)
+        state.add_history("private B", "reply B", user_id=user_b)
+        router = object.__new__(CommandRouter)
+        config = {
+            "enabled": True,
+            "provider": "OpenAI",
+            "api_key": "test-key",
+            "model": "test-model",
+            "temperature": 0.2,
+            "system_prompt": "",
+            "ollama_host": "",
+            "tools_enabled": False,
+        }
+        try:
+            with (
+                patch("router.state.get_llm_config", return_value=config),
+                patch("router.state.get_language", return_value="English"),
+                patch("router.state.get_and_clear_pending_attachment", return_value=None),
+                patch("router.state.set_text"),
+                patch("router.agents.pick_agent", return_value="general"),
+                patch("router.agents.system_prompt_for", return_value="system"),
+                patch("router.memory.recall_context_block", return_value=""),
+                patch("router.ask", return_value="Hello.") as ask,
+            ):
+                router._ask_llm("Hello", user_id=user_b)
+
+            message_text = "\n".join(
+                message["content"] for message in ask.call_args.args[1]
+            )
+            self.assertIn("private B", message_text)
+            self.assertNotIn("private A", message_text)
+        finally:
+            state.clear_history(user_id=user_a)
+            state.clear_history(user_id=user_b)
+
+    def test_chat_continues_when_cloud_memory_is_unavailable(self):
+        router = object.__new__(CommandRouter)
+        config = {
+            "enabled": True,
+            "provider": "OpenAI",
+            "api_key": "test-key",
+            "model": "test-model",
+            "temperature": 0.2,
+            "system_prompt": "",
+            "ollama_host": "",
+            "tools_enabled": False,
+        }
+        with (
+            patch("router.state.get_llm_config", return_value=config),
+            patch("router.state.get_language", return_value="English"),
+            patch("router.state.get_history", return_value=[]),
+            patch("router.state.get_and_clear_pending_attachment", return_value=None),
+            patch("router.state.set_text"),
+            patch("router.agents.pick_agent", return_value="general"),
+            patch("router.agents.system_prompt_for", return_value="system"),
+            patch(
+                "router.memory.recall_context_block",
+                side_effect=memory.MemoryStoreError(
+                    "Supabase memory storage is unavailable."
+                ),
+            ),
+            patch("router.ask", return_value="Hello.") as ask,
+            self.assertLogs("router", level="WARNING") as logs,
+        ):
+            result = router._ask_llm("Hello", user_id="account-1")
+
+        self.assertEqual(result, "Hello.")
+        system_message = ask.call_args.args[1][0]["content"]
+        self.assertNotIn("user-approved memory", system_message)
+        self.assertIn("continuing without long-term memory", logs.output[0])
+
     def test_claude_and_other_providers_use_the_same_plan_path(self):
         router = object.__new__(CommandRouter)
         config = {

@@ -1124,12 +1124,12 @@ async function requestJson(url, options = {}) {
     throw new Error(`The server returned an invalid response (${res.status}).`);
   }
 
-  if (!data || typeof data !== 'object' || Array.isArray(data)) {
+  if (!data || typeof data !== 'object') {
     throw new Error(`The server returned an invalid response (${res.status}).`);
   }
 
   if (!res.ok) {
-    const message = data.error || data.response;
+    const message = Array.isArray(data) ? undefined : data.error || data.response;
     throw new Error(
       typeof message === 'string' ? message : `Request failed (${res.status}).`
     );

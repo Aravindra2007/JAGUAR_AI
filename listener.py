@@ -24,13 +24,21 @@ class VoiceListener(threading.Thread):
         self._restart_microphone = threading.Event()
         self._source_lock = threading.RLock()
         self._source = None
+        self.user_id = None
+        self.history_id = None
 
     # -------------------------
     # Start Listening
     # -------------------------
 
-    def start_listening(self):
+    def start_listening(self, user_id=None, history_id=None):
         with self._source_lock:
+            if history_id is not None:
+                self.history_id = str(history_id)
+                self.user_id = str(user_id) if user_id else None
+            else:
+                self.user_id = str(user_id or state.get_current_user_id() or "") or None
+                self.history_id = self.user_id
             self.running = True
         state.set_status("Listening...")
         speak("Jaguar is online. How can I help you?",language=state.get_language())
@@ -116,8 +124,8 @@ class VoiceListener(threading.Thread):
         return None
 
     @staticmethod
-    def _defer_unconfirmed_action(command, response):
-        user_id = state.get_current_user_id()
+    def _defer_unconfirmed_action(command, response, user_id=None, history_id=None):
+        user_id = user_id or state.get_current_user_id()
         if user_id:
             state.add_web_pending_confirmation(user_id, command, response)
             message = (
@@ -132,18 +140,32 @@ class VoiceListener(threading.Thread):
                 "Please repeat your request and answer yes or no."
             )
             status = "Listening..."
-        state.add_history(command, response)
+        state.add_history(command, response, user_id=history_id or user_id)
         state.set_text(message)
         state.set_status(status)
         if not state.is_muted():
             speak(message, language=state.get_language())
 
-    def _resolve_or_defer_confirmation(self, command, response, decision):
+    def _resolve_or_defer_confirmation(
+        self, command, response, decision, user_id=None, history_id=None
+    ):
         if decision is None:
-            self._defer_unconfirmed_action(command, response)
+            if user_id is None and history_id is None:
+                self._defer_unconfirmed_action(command, response)
+                return None
+            self._defer_unconfirmed_action(
+                command,
+                response,
+                user_id=user_id,
+                history_id=history_id,
+            )
             return None
         token = (response.get("envelope") or {}).get("token")
-        return self.router.process_with_confirmation(token, decision)
+        if user_id is None:
+            return self.router.process_with_confirmation(token, decision)
+        return self.router.process_with_confirmation(
+            token, decision, user_id=user_id
+        )
 
     # -------------------------
     # Shutdown Thread
@@ -210,7 +232,13 @@ class VoiceListener(threading.Thread):
 
                             state.set_status("Processing...")
 
-                            response = self.router.process(command)
+                            user_id = self.user_id
+                            history_id = self.history_id
+                            response = self.router.process(
+                                command,
+                                user_id=user_id,
+                                history_id=history_id,
+                            )
 
                             # A multi-step plan may need approval more than once.
                             if isinstance(response, dict) and response.get("type") == "needs_confirmation":
@@ -233,6 +261,8 @@ class VoiceListener(threading.Thread):
                                             command,
                                             response,
                                             decision,
+                                            user_id=user_id,
+                                            history_id=history_id,
                                         )
                                     except Exception as e:
                                         resolved = f"Sorry Sir, something went wrong running that action: {e}"
@@ -251,7 +281,9 @@ class VoiceListener(threading.Thread):
                                 if not state.is_muted():
                                     speak(response, language=state.get_language())
 
-                                state.add_history(command, response)
+                                state.add_history(
+                                    command, response, user_id=history_id
+                                )
                                 state.set_text(response)
                                 state.set_status("Listening...")
                                 continue
@@ -263,7 +295,9 @@ class VoiceListener(threading.Thread):
                             print(f"Jaguar: {response}")
 
                             state.set_text(response)
-                            state.add_history(command, response)
+                            state.add_history(
+                                command, response, user_id=history_id
+                            )
 
                             if not state.is_muted():
                                 speak(response, language=state.get_language())

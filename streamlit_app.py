@@ -1,4 +1,5 @@
 import os
+import uuid
 import streamlit as st
 import base64
 from streamlit_autorefresh import st_autorefresh
@@ -17,6 +18,10 @@ st.set_page_config(
     page_icon="logo1.png",
     layout="centered",
 )
+
+if "chat_history_id" not in st.session_state:
+    st.session_state.chat_history_id = f"streamlit:{uuid.uuid4().hex}"
+chat_history_id = st.session_state.chat_history_id
 
 # ---------------------------------------------------------------
 # GLOBAL STYLES (Futuristic UI)
@@ -176,7 +181,7 @@ st.sidebar.markdown(
 col1, col2 = st.sidebar.columns(2)
 
 if col1.button("🎤 Start", use_container_width=True):
-    listener.start_listening()
+    listener.start_listening(history_id=chat_history_id)
     st.rerun()
 
 if col2.button("⏹️ Stop", use_container_width=True):
@@ -188,7 +193,7 @@ if muted != state.is_muted():
     state.set_muted(muted)
 
 if st.sidebar.button("🗑️ Clear History", use_container_width=True):
-    state.clear_history()
+    state.clear_history(user_id=chat_history_id)
     state.set_text("Conversation Cleared.")
     st.rerun()
 
@@ -454,7 +459,7 @@ st.markdown(
 
 
 
-for entry in state.get_history():
+for entry in state.get_history(user_id=chat_history_id):
     with st.chat_message("user"):
         st.write(entry["user"])
 
@@ -474,7 +479,11 @@ for entry in state.get_history():
                         result = router.process_with_confirmation(envelope.get("token", ""), "yes")
                     except Exception as e:
                         result = f"Sorry Sir, something went wrong running that action: {e}"
-                    state.update_pending_confirmation_history(envelope.get("token", ""), result)
+                    state.update_pending_confirmation_history(
+                        envelope.get("token", ""),
+                        result,
+                        user_id=chat_history_id,
+                    )
                     state.set_status("Awaiting confirmation" if isinstance(result, dict) else "Idle")
                     state.set_text(
                         f"[Awaiting confirmation] {(result.get('envelope') or {}).get('prompt', '')}"
@@ -485,7 +494,11 @@ for entry in state.get_history():
             with col_no:
                 if st.button("❌ Deny", key=f"confirm_no_{envelope.get('token', '')}"):
                     result = router.process_with_confirmation(envelope.get("token", ""), "no")
-                    state.update_pending_confirmation_history(envelope.get("token", ""), result)
+                    state.update_pending_confirmation_history(
+                        envelope.get("token", ""),
+                        result,
+                        user_id=chat_history_id,
+                    )
                     state.set_status("Awaiting confirmation" if isinstance(result, dict) else "Idle")
                     state.set_text(
                         f"[Awaiting confirmation] {(result.get('envelope') or {}).get('prompt', '')}"
@@ -513,7 +526,7 @@ if prompt:
         unsafe_allow_html=True
     )
 
-    response = router.process(text)
+    response = router.process(text, history_id=chat_history_id)
 
     typing_placeholder.empty()
 
@@ -522,13 +535,13 @@ if prompt:
         envelope = response.get("envelope") or {}
         state.set_status("Awaiting confirmation")
         state.set_text(f"[Awaiting confirmation] {envelope.get('prompt', '')}")
-        state.add_history(text, response)
+        state.add_history(text, response, user_id=chat_history_id)
         st.rerun()
         st.stop()
 
     state.set_status("Idle")
     state.set_text(response)
-    state.add_history(text, response)
+    state.add_history(text, response, user_id=chat_history_id)
 
     with st.chat_message("assistant"):
         st.write(response)
