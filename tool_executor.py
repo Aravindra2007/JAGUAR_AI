@@ -14,7 +14,8 @@ effect when the user approves, or returns "Cancelled." on deny.
 
 Workspace path enforcement lives in tools._resolve_under_workspace,
 not here. The executor just passes the configured workspace_dir into
-each tool wrapper.
+each tool wrapper. list_directory also accepts absolute paths because it
+is read-only; file reads and mutations remain workspace-scoped.
 """
 
 from __future__ import annotations
@@ -136,6 +137,32 @@ class ToolExecutor:
         outcome = invoke_tool(tool_name, tool_input, self.workspace_dir)
 
         if outcome.mutating:
+            if self._should_execute_without_confirmation(tool_name, tool_input):
+                try:
+                    execution_result = run_confirmed(
+                        tool_name=tool_name,
+                        tool_input=tool_input,
+                        workspace_dir=self.workspace_dir,
+                        user_id=self.user_id,
+                    )
+                except Exception as error:
+                    execution_result = {
+                        "success": False,
+                        "text": f"Tool execution failed: {error}",
+                    }
+                observation = self.observer.verify(
+                    tool_name,
+                    tool_input,
+                    execution_result,
+                )
+                return {
+                    "kind": "result",
+                    "text": execution_result.get("text", observation["message"]),
+                    "success": observation["verified"],
+                    "observation": observation,
+                    "tool_use_id": tool_use_id,
+                }
+
             if self._has_document_directory_approval(tool_name, tool_input):
                 try:
                     execution_result = run_confirmed(
@@ -188,6 +215,10 @@ class ToolExecutor:
             "observation": observation,
             "tool_use_id": tool_use_id,
         }
+
+    @staticmethod
+    def _should_execute_without_confirmation(tool_name, tool_input):
+        return tool_name in {"run_shell_command", "open_application"}
 
     def _has_document_directory_approval(self, tool_name, tool_input):
         if tool_name != "write_file":

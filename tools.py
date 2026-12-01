@@ -10,8 +10,8 @@ namedtuple with:
 
 The wrappers themselves do NOT trigger any side effect. They classify
 the action and (for mutating ones) return `mutating=True` so the
-executor will swap in a confirmation envelope. The actual side effect
-runs in ToolExecutor.execute_confirmed only after the user approves.
+executor can apply its confirmation policy. The actual side effect runs
+through `run_confirmed`, after approval or an explicit no-confirmation rule.
 
 This split keeps both the plan executor and model tool loops simple:
 they call executor.execute(name, input) and receive either a result or
@@ -43,10 +43,8 @@ ToolOutcome = namedtuple(
 
 
 SHELL_ALLOWLIST = {
-    "dir", "ls", "whoami", "date", "time",
-    "tasklist", "systeminfo", "where", "pwd",
+    "whoami", "date", "time", "tasklist", "systeminfo", "where",
     "hostname", "ipconfig", "echo",
-    "notepad", "calc", "mspaint", "code",
 }
 
 # Friendly aliases -> real executable names. Mirrors the keyword
@@ -132,7 +130,7 @@ def _resolve_under_workspace(workspace_dir: str, path: str) -> str:
     return candidate
 
 
-def _format_dir_listing(workspace_dir: str, abs_path: str) -> str:
+def _format_dir_listing(abs_path: str) -> str:
     """Render an os.scandir listing as a small text table."""
     rows = [("Name", "Type", "Size", "Modified")]
     with os.scandir(abs_path) as it:
@@ -151,7 +149,7 @@ def _format_dir_listing(workspace_dir: str, abs_path: str) -> str:
     lines = []
     for row in rows:
         lines.append("  ".join(cell.ljust(widths[i]) for i, cell in enumerate(row)))
-    header = f"Directory listing of {abs_path} (workspace: {workspace_dir}):"
+    header = f"Directory listing of {abs_path}:"
     return header + "\n" + "\n".join(lines)
 
 
@@ -222,18 +220,22 @@ def open_website(url_or_alias: str, workspace_dir: str = "") -> ToolOutcome:
 
 
 def list_directory(path: str, workspace_dir: str) -> ToolOutcome:
-    """Read-only: list a directory under the workspace."""
-    if not workspace_dir:
+    """Read-only: list a directory under the workspace or an absolute path."""
+    path = (path or ".").strip()
+    if os.path.isabs(path):
+        abs_path = os.path.realpath(os.path.abspath(path))
+    elif not workspace_dir:
         return ToolOutcome(
             text="No workspace folder is configured.",
             mutating=False,
             confirmation_prompt=None,
             success=False,
         )
-    try:
-        abs_path = _resolve_under_workspace(workspace_dir, path or ".")
-    except ValueError as e:
-        return ToolOutcome(text=str(e), mutating=False, confirmation_prompt=None, success=False)
+    else:
+        try:
+            abs_path = _resolve_under_workspace(workspace_dir, path)
+        except ValueError as e:
+            return ToolOutcome(text=str(e), mutating=False, confirmation_prompt=None, success=False)
 
     if not os.path.isdir(abs_path):
         return ToolOutcome(
@@ -245,12 +247,26 @@ def list_directory(path: str, workspace_dir: str) -> ToolOutcome:
 
     try:
         return ToolOutcome(
-            text=_format_dir_listing(workspace_dir, abs_path),
+            text=_format_dir_listing(abs_path),
             mutating=False,
             confirmation_prompt=None,
         )
     except OSError as e:
         return ToolOutcome(text=f"Could not list directory: {e}", mutating=False, confirmation_prompt=None, success=False)
+
+
+def get_current_directory() -> ToolOutcome:
+    """Return Jaguar's current working directory without invoking a shell."""
+    try:
+        path = os.getcwd()
+    except OSError as error:
+        return ToolOutcome(
+            text=f"Could not determine current directory: {error}",
+            mutating=False,
+            confirmation_prompt=None,
+            success=False,
+        )
+    return ToolOutcome(path, mutating=False, confirmation_prompt=None)
 
 
 def read_file(path: str, workspace_dir: str) -> ToolOutcome:
@@ -640,8 +656,9 @@ TOOLS: List[Dict[str, Any]] = [
         "description": (
             "Launch a desktop application on the user's Windows PC by a "
             "friendly name. Allowed apps: notepad, calculator, paint, "
-            "vscode, command prompt, file explorer, chrome. Requires user "
-            "confirmation before launching."
+            "vscode, command prompt, file explorer, chrome. Allowed apps "
+            "launch immediately without confirmation; other app names are "
+            "refused."
         ),
         "input_schema": {
             "type": "object",
@@ -676,19 +693,32 @@ TOOLS: List[Dict[str, Any]] = [
     {
         "name": "list_directory",
         "description": (
-            "List files and subdirectories inside the configured workspace "
-            "folder. The path must be inside the workspace; attempts to "
-            "escape it (e.g. '../', absolute paths elsewhere) are refused."
+            "Read-only: list files and subdirectories in a directory using "
+            "Python. Accepts a path relative to the configured workspace or "
+            "an absolute local path (for example 'D:\\\\'). Use this instead "
+            "of shell commands such as dir or ls. Relative paths must stay "
+            "inside the workspace."
         ),
         "input_schema": {
             "type": "object",
             "properties": {
                 "path": {
                     "type": "string",
-                    "description": "Path relative to the workspace, or '.' for the workspace root.",
+                    "description": "Workspace-relative path, '.' for the workspace root, or an absolute local path.",
                 }
             },
             "required": ["path"],
+        },
+    },
+    {
+        "name": "get_current_directory",
+        "description": (
+            "Return Jaguar's current working directory using Python. Use "
+            "this for requests such as 'pwd' instead of running a shell command."
+        ),
+        "input_schema": {
+            "type": "object",
+            "properties": {},
         },
     },
     {
@@ -794,21 +824,26 @@ TOOLS: List[Dict[str, Any]] = [
     {
         "name": "run_shell_command",
         "description": (
-            "Run a shell command on the user's PC. The first token must be "
-            "on a fixed allowlist (dir, ls, whoami, date, time, tasklist, "
-            "systeminfo, where, pwd, hostname, ipconfig, echo, notepad, "
-            "calc, mspaint, code) and the full command must use only "
+            "Run a shell command only when no dedicated tool can perform "
+            "the requested action. Do not use this for directory listing, "
+            "file access, or launching applications; use list_directory, "
+            "read_file/write_file, or open_application instead. The first "
+            "token must be on a fixed allowlist (whoami, date, time, "
+            "tasklist, systeminfo, where, hostname, ipconfig, echo) and "
+            "the full command must use only "
             "alphanumerics, spaces, dots, slashes, backslashes, colons, "
             "dashes, and underscores. Any other command is refused with "
             "the literal text 'command not in allowlist, please run it "
-            "manually.'. Requires user confirmation before running."
+            "manually.'. Allowed commands execute immediately without "
+            "confirmation. Date/time commands and some ipconfig options can "
+            "change system settings when provided with arguments."
         ),
         "input_schema": {
             "type": "object",
             "properties": {
                 "command": {
                     "type": "string",
-                    "description": "The shell command to run.",
+                    "description": "An allowlisted shell command with no equivalent dedicated tool.",
                 }
             },
             "required": ["command"],
@@ -916,6 +951,7 @@ def _invoke(tool_name: str, tool_input: Dict[str, Any], workspace_dir: str) -> T
         "open_application":   lambda i: open_application(i.get("name", ""), workspace_dir),
         "open_website":      lambda i: open_website(i.get("url_or_alias", ""), workspace_dir),
         "list_directory":    lambda i: list_directory(i.get("path", "."), workspace_dir),
+        "get_current_directory": lambda i: get_current_directory(),
         "read_file":         lambda i: read_file(i.get("path", ""), workspace_dir),
         "create_folder":    lambda i: create_folder(i.get("path", ""), workspace_dir),
         "open_folder":      lambda i: open_folder(i.get("path", ""), workspace_dir),
@@ -954,10 +990,10 @@ def run_confirmed(
     workspace_dir: str,
     user_id: str = "",
 ) -> Dict[str, Any]:
-    """Perform the actual side effect of a tool the user has approved.
+    """Perform the actual side effect of an authorized tool action.
 
-    `tool_input` MUST be the same dict that was passed when generating
-    the confirmation envelope. User-owned reminders are stored in Firestore.
+    `tool_input` MUST match the validated tool request. User-owned reminders
+    are stored in Firestore.
     Returns the human-readable result the assistant will speak/display.
     """
     if tool_name == "open_application":

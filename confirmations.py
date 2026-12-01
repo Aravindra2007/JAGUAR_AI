@@ -1,12 +1,9 @@
 """
 Confirmation envelopes for tool-use.
 
-When a model tool-use request wants to perform a mutating action, the
-tool executor does NOT execute it directly. Instead it returns a small
-"needs_confirmation" envelope dict that the router forwards to whatever
-UI surface asked. The user responds by Approve/Deny (Streamlit) or
-yes/no (voice). The router then resolves the token back into the real
-action via ToolExecutor.execute_confirmed.
+Most mutating tool requests require user approval and are returned as a
+"needs_confirmation" envelope for the UI or voice surface. Actions covered
+by an explicit no-confirmation rule are executed immediately instead.
 
 Both UI surfaces key off `is_envelope(value)` so they can branch.
 """

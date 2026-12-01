@@ -355,9 +355,10 @@ with st.sidebar.expander("🧠 LLM settings", expanded=False):
         "Workspace folder (tool-use sandbox)",
         value=cfg.get("workspace_dir", "~"),
         help=(
-            "Filesystem root for read_file / write_file / list_directory. "
-            "Paths outside this folder are refused. Use ~ for your home "
-            "directory or pick a project folder."
+            "Filesystem root for read_file and write_file. Relative paths "
+            "for these tools stay inside this folder. list_directory can "
+            "also list an absolute local path. Use ~ for your home directory "
+            "or pick a project folder."
         ),
     )
 

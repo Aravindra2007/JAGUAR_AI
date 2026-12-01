@@ -69,6 +69,27 @@ class ObservationEngine:
                     "recoverable",
                 )
 
+            if tool_name == "get_current_directory":
+                if execution_result.get("text") == os.getcwd():
+                    return self._verified("Current working directory was returned.")
+                return self._failed(
+                    "Current working directory was not returned accurately.",
+                    "recoverable",
+                )
+
+            if tool_name == "run_shell_command":
+                returncode = (execution_result.get("data") or {}).get("returncode")
+                if (
+                    isinstance(returncode, int)
+                    and not isinstance(returncode, bool)
+                    and returncode == 0
+                ):
+                    return self._verified("Shell command completed successfully.")
+                return self._failed(
+                    "Shell command did not return a successful exit code.",
+                    "recoverable",
+                )
+
             if tool_name == "open_application":
                 pid = (execution_result.get("data") or {}).get("pid")
                 if pid is None:

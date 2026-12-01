@@ -41,6 +41,137 @@ class ToolExecutorSafetyTests(unittest.TestCase):
 
         self.assertIn("not allowed", result["text"])
 
+    def test_list_directory_accepts_absolute_paths_outside_workspace(self):
+        with tempfile.TemporaryDirectory() as external_dir:
+            with open(os.path.join(external_dir, "outside.txt"), "w", encoding="utf-8") as file:
+                file.write("listed, not read")
+
+            result = self.executor.execute(
+                "list_directory",
+                {"path": external_dir},
+            )
+
+        self.assertTrue(result["success"])
+        self.assertIn("outside.txt", result["text"])
+
+    def test_list_directory_rejects_relative_paths_outside_workspace(self):
+        result = self.executor.execute(
+            "list_directory",
+            {"path": ".."},
+        )
+
+        self.assertFalse(result["success"])
+        self.assertIn("outside the workspace", result["text"])
+
+    def test_get_current_directory_uses_python_tool_without_confirmation(self):
+        result = self.executor.execute("get_current_directory", {})
+
+        self.assertEqual(result["kind"], "result")
+        self.assertTrue(result["success"])
+        self.assertEqual(result["text"], os.getcwd())
+
+    def test_shell_tool_rejects_actions_with_dedicated_tools(self):
+        for command in ("dir", "ls", "pwd", "notepad", "calc", "code"):
+            with self.subTest(command=command):
+                result = self.executor.execute(
+                    "run_shell_command",
+                    {"command": command},
+                )
+
+                self.assertEqual(result["kind"], "result")
+                self.assertFalse(result["success"])
+                self.assertIn("not in allowlist", result["text"])
+
+    def test_allowlisted_shell_command_executes_without_confirmation(self):
+        with patch(
+            "tool_executor.run_confirmed",
+            return_value={
+                "success": True,
+                "text": "hostname ->\nworkstation",
+                "data": {"returncode": 0},
+            },
+        ) as run:
+            result = self.executor.execute(
+                "run_shell_command",
+                {"command": "hostname"},
+            )
+
+        self.assertEqual(result["kind"], "result")
+        self.assertTrue(result["success"])
+        self.assertIn("workstation", result["text"])
+        run.assert_called_once()
+
+    def test_command_prompt_opens_without_confirmation(self):
+        with (
+            patch(
+                "tool_executor.run_confirmed",
+                return_value={
+                    "success": True,
+                    "text": "Opening command prompt.",
+                    "data": {"pid": 123, "executable": "cmd"},
+                },
+            ) as run,
+            patch.object(
+                self.executor.observer,
+                "verify",
+                return_value={"verified": True, "message": "Application opened."},
+            ),
+        ):
+            result = self.executor.execute(
+                "open_application",
+                {"name": "Command Prompt"},
+            )
+
+        self.assertEqual(result["kind"], "result")
+        self.assertTrue(result["success"])
+        run.assert_called_once()
+
+    def test_allowlisted_app_launches_execute_without_confirmation(self):
+        app_names = (
+            "notepad",
+            "calculator",
+            "paint",
+            "vscode",
+            "command prompt",
+            "file explorer",
+            "chrome",
+        )
+        for app_name in app_names:
+            with self.subTest(app_name=app_name):
+                with (
+                    patch(
+                        "tool_executor.run_confirmed",
+                        return_value={
+                            "success": True,
+                            "text": f"Opening {app_name}.",
+                            "data": {"pid": 123, "executable": app_name},
+                        },
+                    ) as run,
+                    patch.object(
+                        self.executor.observer,
+                        "verify",
+                        return_value={"verified": True, "message": "Application opened."},
+                    ),
+                ):
+                    result = self.executor.execute(
+                        "open_application",
+                        {"name": app_name},
+                    )
+
+                self.assertEqual(result["kind"], "result")
+                self.assertTrue(result["success"])
+                run.assert_called_once()
+
+    def test_unlisted_app_name_is_refused_without_confirmation(self):
+        result = self.executor.execute(
+            "open_application",
+            {"name": "unknown app"},
+        )
+
+        self.assertEqual(result["kind"], "result")
+        self.assertFalse(result["success"])
+        self.assertIn("don't know how to open", result["text"])
+
     def test_existing_file_is_not_overwritten(self):
         target = os.path.join(self.temp_dir.name, "note.txt")
         with open(target, "w", encoding="utf-8") as file:
