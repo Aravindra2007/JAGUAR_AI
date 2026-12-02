@@ -51,7 +51,7 @@ import state  # noqa: E402
 import db  # noqa: E402
 from jaguar_core import memory, personality, planner  # noqa: E402
 from jaguar_core.autonomous import (  # noqa: E402
-    run_autonomous_goal, get_job, list_jobs,
+    run_autonomous_goal, get_job, list_jobs, confirm_autonomous_action,
 )
 
 
@@ -183,6 +183,12 @@ class TaskResponse(BaseModel):
     summary: str = ""
     progress: float = 0.0
     error: Optional[str] = None
+    pending_confirmation: Optional[Dict[str, str]] = None
+
+
+class TaskConfirmationRequest(BaseModel):
+    token: str
+    decision: str
 
 
 class VoiceResponse(BaseModel):
@@ -248,11 +254,30 @@ def create_app() -> FastAPI:
         ),
     )
 
-    # Mobile clients will hit this from different origins, so allow
-    # CORS everywhere. Tighten in production via env if you care.
+    # CORS origins from environment. Comma-separated list, e.g.
+    # JAGUAR_CORS_ORIGINS="https://app.example.com,http://localhost:3000"
+    # In production (JAGUAR_ENV=production), the default is an empty
+    # list — no wildcard — so the API only accepts configured origins.
+    _cors_origins_raw = os.getenv("JAGUAR_CORS_ORIGINS", "")
+    if _cors_origins_raw.strip():
+        _cors_origins = [
+            origin.strip()
+            for origin in _cors_origins_raw.split(",")
+            if origin.strip()
+        ]
+    elif os.getenv("JAGUAR_ENV", "").lower() == "production":
+        _cors_origins = []
+    else:
+        _cors_origins = [
+            "http://localhost:3000",
+            "http://127.0.0.1:3000",
+            "http://localhost:8501",
+            "http://127.0.0.1:8501",
+        ]
+
     app.add_middleware(
         CORSMiddleware,
-        allow_origins=["*"],
+        allow_origins=_cors_origins,
         allow_credentials=False,
         allow_methods=["*"],
         allow_headers=["*"],
@@ -367,6 +392,7 @@ def register_routes(app: FastAPI) -> None:
             plan=job.plan.to_dict() if job.plan else None,
             report=job.report.to_dict() if job.report else None,
             summary=job.summary, progress=job.progress, error=job.error,
+            pending_confirmation=job.pending_confirmation,
         )
 
     @app.get("/task/{job_id}", response_model=TaskResponse)
@@ -382,6 +408,29 @@ def register_routes(app: FastAPI) -> None:
             plan=job.plan.to_dict() if job.plan else None,
             report=job.report.to_dict() if job.report else None,
             summary=job.summary, progress=job.progress, error=job.error,
+            pending_confirmation=job.pending_confirmation,
+        )
+
+    @app.post("/task/{job_id}/confirm", response_model=TaskResponse)
+    def task_confirm(
+        job_id: str,
+        req: TaskConfirmationRequest,
+        user: Dict[str, Any] = Depends(_authenticated_user),
+    ) -> TaskResponse:
+        job = confirm_autonomous_action(
+            job_id,
+            req.token,
+            req.decision,
+            user_id=str(user["id"]),
+        )
+        if not job:
+            raise HTTPException(404, "Pending action not found.")
+        return TaskResponse(
+            job_id=job.id, goal=job.goal, status=job.status,
+            plan=job.plan.to_dict() if job.plan else None,
+            report=job.report.to_dict() if job.report else None,
+            summary=job.summary, progress=job.progress, error=job.error,
+            pending_confirmation=job.pending_confirmation,
         )
 
     @app.get("/tasks")
@@ -405,12 +454,17 @@ def register_routes(app: FastAPI) -> None:
         req: RecallRequest,
         user: Dict[str, Any] = Depends(_authenticated_user),
     ) -> RecallResponse:
-        entries = memory.recall(
-            req.query,
-            top_k=req.top_k,
-            kind=req.kind,
-            user_id=str(user["id"]),
-        )
+        try:
+            entries = memory.recall(
+                req.query,
+                top_k=req.top_k,
+                kind=req.kind,
+                user_id=str(user["id"]),
+            )
+        except Exception as error:
+            raise HTTPException(
+                503, "Memory recall is temporarily unavailable."
+            ) from error
         return RecallResponse(
             query=req.query,
             entries=[e.to_dict() for e in entries],
@@ -435,6 +489,10 @@ def register_routes(app: FastAPI) -> None:
             )
         except ValueError as error:
             raise HTTPException(400, str(error)) from error
+        except Exception as error:
+            raise HTTPException(
+                503, "Memory store is temporarily unavailable."
+            ) from error
         return {"id": entry_id, "ok": True}
 
     @app.get("/memory")
@@ -451,6 +509,10 @@ def register_routes(app: FastAPI) -> None:
             )
         except ValueError as error:
             raise HTTPException(400, str(error)) from error
+        except Exception as error:
+            raise HTTPException(
+                503, "Memory list is temporarily unavailable."
+            ) from error
         return {"entries": [entry.to_dict() for entry in entries]}
 
     @app.put("/memory/{entry_id}")
@@ -467,6 +529,10 @@ def register_routes(app: FastAPI) -> None:
             )
         except ValueError as error:
             raise HTTPException(400, str(error)) from error
+        except Exception as error:
+            raise HTTPException(
+                503, "Memory update is temporarily unavailable."
+            ) from error
         if not updated:
             raise HTTPException(404, "Memory not found.")
         return {"ok": True}
@@ -476,8 +542,15 @@ def register_routes(app: FastAPI) -> None:
         entry_id: str,
         user: Dict[str, Any] = Depends(_authenticated_user),
     ) -> Dict[str, Any]:
-        if not memory.forget(entry_id, user_id=str(user["id"])):
-            raise HTTPException(404, "Memory not found.")
+        try:
+            if not memory.forget(entry_id, user_id=str(user["id"])):
+                raise HTTPException(404, "Memory not found.")
+        except HTTPException:
+            raise
+        except Exception as error:
+            raise HTTPException(
+                503, "Memory delete is temporarily unavailable."
+            ) from error
         return {"ok": True}
 
     # -------------------------
@@ -488,17 +561,27 @@ def register_routes(app: FastAPI) -> None:
     def prefs_get(
         user: Dict[str, Any] = Depends(_authenticated_user),
     ) -> Dict[str, Any]:
-        return memory.get_preferences(user_id=str(user["id"]))
+        try:
+            return memory.get_preferences(user_id=str(user["id"]))
+        except Exception as error:
+            raise HTTPException(
+                503, "Preferences read is temporarily unavailable."
+            ) from error
 
     @app.post("/preferences")
     def prefs_update(
         update: PreferenceUpdate,
         user: Dict[str, Any] = Depends(_authenticated_user),
     ) -> Dict[str, Any]:
-        prefs = memory.get_preferences(user_id=str(user["id"]))
-        for k, v in update.dict(exclude_none=True).items():
-            prefs = memory.update_preference(k, v, user_id=str(user["id"]))
-        return prefs
+        try:
+            prefs = memory.get_preferences(user_id=str(user["id"]))
+            for k, v in update.dict(exclude_none=True).items():
+                prefs = memory.update_preference(k, v, user_id=str(user["id"]))
+            return prefs
+        except Exception as error:
+            raise HTTPException(
+                503, "Preferences update is temporarily unavailable."
+            ) from error
 
     # -------------------------
     # TTS (returns base64 mp3)

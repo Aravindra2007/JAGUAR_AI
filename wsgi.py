@@ -38,9 +38,22 @@ def create_app():
         try:
             from api.router_bridge import attach_mobile_api
             from api.mobile_api import app as fastapi_app
+            from werkzeug.middleware.dispatcher import DispatcherMiddleware
             attach_mobile_api(flask_app, fastapi_app)
+            if not isinstance(flask_app.wsgi_app, DispatcherMiddleware):
+                raise RuntimeError(
+                    "Mobile API mount did not take effect: wsgi_app unchanged."
+                )
+            print("[wsgi] FastAPI mobile API mounted at /mobile")
         except Exception as e:
             print(f"[wsgi] Mobile API not mounted: {e}")
+            if os.getenv("JAGUAR_ENV", "").lower() == "production":
+                raise SystemExit(
+                    "JAGUAR_MOUNT_MOBILE_API=1 but the mobile API could not be "
+                    "mounted. Install a2wsgi (pip install a2wsgi) or set "
+                    "JAGUAR_MOUNT_MOBILE_API=0 and run uvicorn "
+                    "api.mobile_api:app separately."
+                )
 
     return flask_app
 

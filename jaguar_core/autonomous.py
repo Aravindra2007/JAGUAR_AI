@@ -27,6 +27,11 @@ from .planner import make_plan, Plan
 from .executor import PlanExecutor, ExecutionReport, StepReport
 from . import memory
 from llm_client import ask, LLMError
+from action_authorization import (
+    action_fingerprint,
+    issue_action_grant,
+    requires_confirmation,
+)
 
 
 # ---------------------------------------------------------------
@@ -34,7 +39,9 @@ from llm_client import ask, LLMError
 # ---------------------------------------------------------------
 
 _ACTIVE_JOBS: Dict[str, "AutonomousJob"] = {}
+_PENDING_ACTIONS: Dict[str, Dict[str, Any]] = {}
 _JOBS_LOCK = threading.Lock()
+_CONFIRMATION_TTL_SECONDS = 300
 
 
 @dataclass
@@ -50,6 +57,8 @@ class AutonomousJob:
     summary: str = ""
     progress: float = 0.0
     error: Optional[str] = None
+    pending_confirmation: Optional[Dict[str, str]] = None
+    execution_options: Dict[str, Any] = field(default_factory=dict, repr=False)
 
     def to_dict(self) -> Dict[str, Any]:
         return {
@@ -65,6 +74,7 @@ class AutonomousJob:
             "plan": self.plan.to_dict() if self.plan else None,
             "report": self.report.to_dict() if self.report else None,
             "error": self.error,
+            "pending_confirmation": self.pending_confirmation,
         }
 
 
@@ -153,59 +163,221 @@ def run_autonomous_goal(
     job.plan = plan
     job.started_at = time.time()
 
-    def _run():
-        job.status = "running"
-        executor = PlanExecutor(
-            headless_browser=headless_browser,
-            llm_provider=llm_provider,
-            llm_api_key=llm_api_key,
-            llm_model=llm_model,
-            llm_temperature=llm_temperature,
-            ollama_host=ollama_host,
-            user_id=owner,
-        )
-        try:
-            total = max(1, len(plan.steps))
-            report = ExecutionReport(
-                goal=goal, started_at=time.time(), finished_at=time.time(),
-            )
-
-            for idx, step in enumerate(plan.steps, start=1):
-                from .executor import PlanExecutor as _PE
-                sr = _run_step_with_progress(executor, step, report, idx, total, job)
-                report.steps.append(sr)
-                job.progress = idx / total
-                if step.action == "done":
-                    break
-
-            report.finished_at = time.time()
-            report.summary = _summarize(report)
-            job.report = report
-            job.summary = report.summary
-            job.status = "done" if report.ok else "error"
-            memory.log_result(
-                kind="autonomous_goal",
-                title=goal,
-                detail=report.summary,
-                status=job.status,
-                user_id=owner,
-            )
-        except Exception as e:
-            job.status = "error"
-            job.error = str(e)
-        finally:
-            job.finished_at = time.time()
-            try:
-                executor.close()
-            except Exception:
-                pass
+    job.execution_options = {
+        "headless_browser": headless_browser,
+        "llm_provider": llm_provider,
+        "llm_api_key": llm_api_key,
+        "llm_model": llm_model,
+        "llm_temperature": llm_temperature,
+        "ollama_host": ollama_host,
+    }
 
     if background:
-        threading.Thread(target=_run, daemon=True).start()
+        threading.Thread(target=_execute_job, args=(job, 0), daemon=True).start()
         return job
 
-    _run()
+    _execute_job(job, 0)
     return job
+
+
+def _step_payload(step) -> Dict[str, Any]:
+    return {
+        "description": step.description,
+        "target": step.target,
+        "params": step.params or {},
+    }
+
+
+def _pause_for_confirmation(job, step, step_index, report, total):
+    token = uuid.uuid4().hex
+    action = step.action.casefold()
+    payload = _step_payload(step)
+    prompt = (
+        f"Allow Jaguar to perform this higher-risk action: "
+        f"{step.description or action}? Say yes to continue or no to cancel."
+    )
+    pending = {
+        "job_id": job.id,
+        "user_id": job.user_id,
+        "step_index": step_index,
+        "action": action,
+        "fingerprint": action_fingerprint(action, payload),
+        "expires_at": time.time() + _CONFIRMATION_TTL_SECONDS,
+    }
+    with _JOBS_LOCK:
+        now = time.time()
+        expired = [
+            pending_token
+            for pending_token, item in _PENDING_ACTIONS.items()
+            if item["expires_at"] <= now
+        ]
+        for pending_token in expired:
+            _PENDING_ACTIONS.pop(pending_token, None)
+        _PENDING_ACTIONS[token] = pending
+        job.pending_confirmation = {
+            "token": token,
+            "action": action,
+            "prompt": prompt,
+        }
+        job.status = "awaiting_confirmation"
+        job.report = report
+        job.progress = max(0.0, (step_index - 1) / max(1, total))
+
+
+def _execute_job(job, start_index, authorization_token=""):
+    job.status = "running"
+    job.pending_confirmation = None
+    options = job.execution_options
+    executor = PlanExecutor(
+        headless_browser=options.get("headless_browser", False),
+        llm_provider=options.get("llm_provider", "OpenAI"),
+        llm_api_key=options.get("llm_api_key", ""),
+        llm_model=options.get("llm_model", ""),
+        llm_temperature=options.get("llm_temperature", 0.3),
+        ollama_host=options.get("ollama_host"),
+        user_id=job.user_id,
+    )
+    try:
+        total = max(1, len(job.plan.steps))
+        report = job.report or ExecutionReport(
+            goal=job.goal,
+            started_at=time.time(),
+            finished_at=time.time(),
+        )
+        for index in range(start_index, len(job.plan.steps)):
+            step = job.plan.steps[index]
+            action = step.action.casefold()
+            payload = _step_payload(step)
+            if (
+                requires_confirmation("plan", action, payload)
+                and not authorization_token
+            ):
+                _pause_for_confirmation(job, step, index, report, total)
+                return
+
+            sr = _run_step_with_progress(
+                executor,
+                step,
+                report,
+                index + 1,
+                total,
+                job,
+                authorization_token=authorization_token,
+            )
+            authorization_token = ""
+            report.steps.append(sr)
+            if not sr.ok and (
+                action in {"open_website", "search", "apply_jobs", "apply_job"}
+                or sr.data.get("authorization_required")
+            ):
+                report.ok = False
+            job.progress = (index + 1) / total
+            if action == "done":
+                break
+
+        report.finished_at = time.time()
+        report.summary = _summarize(report)
+        job.report = report
+        job.summary = report.summary
+        job.status = "done" if report.ok else "error"
+        job.finished_at = time.time()
+        memory.log_result(
+            kind="autonomous_goal",
+            title=job.goal,
+            detail=report.summary,
+            status=job.status,
+            user_id=job.user_id,
+        )
+    except Exception as error:
+        job.status = "error"
+        job.error = str(error)
+        job.finished_at = time.time()
+    finally:
+        try:
+            executor.close()
+        except Exception:
+            pass
+
+
+def confirm_autonomous_action(job_id, token, decision, user_id):
+    owner = str(user_id or "")
+    with _JOBS_LOCK:
+        pending = _PENDING_ACTIONS.get(token)
+        job = _ACTIVE_JOBS.get(job_id)
+        if pending is None:
+            return None
+        if pending["expires_at"] <= time.time():
+            _PENDING_ACTIONS.pop(token, None)
+            if job is not None and job.user_id == owner:
+                job.pending_confirmation = None
+                job.status = "error"
+                job.error = "The authorization request expired."
+                job.finished_at = time.time()
+            return None
+        if (
+            job is None
+            or pending["job_id"] != job_id
+            or pending["user_id"] != owner
+            or job.user_id != owner
+        ):
+            return None
+        _PENDING_ACTIONS.pop(token, None)
+        job.pending_confirmation = None
+
+    approved = (decision or "").strip().casefold() in {
+        "yes", "y", "true", "approve",
+    }
+    if not approved:
+        report = job.report
+        step = job.plan.steps[pending["step_index"]]
+        report.steps.append(StepReport(
+            step.id,
+            step.action,
+            step.description,
+            False,
+            "Cancelled by user.",
+        ))
+        report.ok = False
+        report.finished_at = time.time()
+        report.summary = _summarize(report)
+        job.summary = report.summary
+        job.status = "cancelled"
+        job.error = "The user denied the requested action."
+        job.finished_at = time.time()
+        job.report = report
+        return job
+
+    step = job.plan.steps[pending["step_index"]]
+    grant = issue_action_grant(
+        owner,
+        "plan",
+        pending["action"],
+        pending["fingerprint"],
+    )
+    _execute_job(job, pending["step_index"], authorization_token=grant)
+    return job
+
+
+def resolve_autonomous_confirmation(token, decision, user_id=None):
+    with _JOBS_LOCK:
+        pending = _PENDING_ACTIONS.get(token)
+        if pending is None:
+            return None
+        job_id = pending["job_id"]
+    job = confirm_autonomous_action(
+        job_id,
+        token,
+        decision,
+        user_id=user_id,
+    )
+    if job is None:
+        return "That action is unavailable for this account."
+    if job.pending_confirmation:
+        return {
+            "type": "needs_confirmation",
+            "envelope": dict(job.pending_confirmation),
+        }
+    return job.summary or job.error or "The task was cancelled."
 
 
 def _run_step_with_progress(
@@ -215,10 +387,16 @@ def _run_step_with_progress(
     idx: int,
     total: int,
     job: AutonomousJob,
+    *,
+    authorization_token: str = "",
 ) -> StepReport:
     """Wrapper around the executor's _run_step so we can advance the
     job's progress bar after each step."""
-    sr = executor._run_step(step, report)
+    sr = executor._run_step(
+        step,
+        report,
+        authorization_token=authorization_token,
+    )
     return sr
 
 

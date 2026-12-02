@@ -1,10 +1,9 @@
 """
 Jaguar AI — Browser Automation.
 
-Wraps Playwright when it's installed (the recommended path), and falls
-back to plain `webbrowser` calls when it isn't. The point is that the
-rest of the agent can call this without caring whether Playwright is
-present - the methods here all return plain Python values, never a
+Wraps Playwright through a public-egress proxy. Browser navigation is
+disabled when Playwright is unavailable rather than falling back to an
+unprotected system browser. Methods return plain Python values, never a
 Playwright object directly.
 
 Realistic-but-graceful: when a step can't be carried out (selector
@@ -16,9 +15,10 @@ from __future__ import annotations
 
 import json
 import time
-import webbrowser
 from dataclasses import dataclass, field
 from typing import Any, Dict, List, Optional
+
+from .public_proxy import PublicEgressProxy, validate_public_url
 
 
 @dataclass
@@ -62,6 +62,7 @@ class BrowserAutomation:
         self._page = None
         self._sync = _try_import_playwright()
         self._owns_page = False
+        self._public_proxy = None
 
     # ----------------------------------------
     # Lifecycle
@@ -72,15 +73,27 @@ class BrowserAutomation:
             return self._page
         if self._sync is None:
             return None
-        self._playwright = self._sync.start()
-        self._browser = self._playwright.chromium.launch(headless=self.headless)
-        self._context = self._browser.new_context()
-        if self._context.pages:
-            self._page = self._context.pages[0]
-        else:
-            self._page = self._context.new_page()
-        self._owns_page = True
-        return self._page
+        self._public_proxy = PublicEgressProxy()
+        try:
+            self._playwright = self._sync.start()
+            self._browser = self._playwright.chromium.launch(
+                headless=self.headless,
+                proxy={"server": self._public_proxy.url, "bypass": ""},
+                args=[
+                    "--proxy-bypass-list=<-loopback>",
+                    "--force-webrtc-ip-handling-policy=disable_non_proxied_udp",
+                ],
+            )
+            self._context = self._browser.new_context()
+            if self._context.pages:
+                self._page = self._context.pages[0]
+            else:
+                self._page = self._context.new_page()
+            self._owns_page = True
+            return self._page
+        except Exception:
+            self.close()
+            raise
 
     def close(self):
         try:
@@ -103,6 +116,12 @@ class BrowserAutomation:
         self._context = None
         self._page = None
         self._owns_page = False
+        if self._public_proxy is not None:
+            try:
+                self._public_proxy.close()
+            except Exception:
+                pass
+            self._public_proxy = None
 
     def __enter__(self):
         return self
@@ -115,35 +134,33 @@ class BrowserAutomation:
     # ----------------------------------------
 
     def open_website(self, url: str) -> BrowserResult:
-        """Open a URL. Uses the system browser as a hard fallback so
-        callers always get a working browser opened, even without
-        Playwright."""
+        """Open a public HTTP(S) URL through the SSRF-protected proxy."""
         if not url:
             return BrowserResult(False, "open_website", "No URL provided.")
-        if not url.startswith(("http://", "https://")):
+        if not url.casefold().startswith(("http://", "https://")):
             url = "https://" + url
+        try:
+            url = validate_public_url(url)
+        except ValueError as error:
+            return BrowserResult(False, "open_website", str(error))
 
         page = self._ensure_page()
-        if page is not None:
-            try:
-                page.goto(url, wait_until="domcontentloaded", timeout=15000)
-                return BrowserResult(True, "open_website", f"Opened {url}", {"url": url})
-            except Exception as e:
-                # Browser failed to open it - fall back to webbrowser so
-                # the user still gets somewhere.
-                try:
-                    webbrowser.open(url)
-                except Exception:
-                    pass
-                return BrowserResult(True, "open_website",
-                                     f"Opened {url} in system browser (Playwright fallback).",
-                                     {"url": url, "warning": str(e)})
-
+        if page is None:
+            return BrowserResult(
+                False,
+                "open_website",
+                "Safe website navigation requires Playwright and its protected proxy.",
+            )
         try:
-            webbrowser.open(url)
-        except Exception as e:
-            return BrowserResult(False, "open_website", f"Could not open {url}: {e}")
-        return BrowserResult(True, "open_website", f"Opened {url}", {"url": url})
+            page.goto(url, wait_until="domcontentloaded", timeout=15000)
+            return BrowserResult(True, "open_website", f"Opened {url}", {"url": url})
+        except Exception as error:
+            return BrowserResult(
+                False,
+                "open_website",
+                f"Could not open {url}: {error}",
+                {"url": url},
+            )
 
     def search(self, query: str, engine: str = "google") -> BrowserResult:
         """Run a web search. Returns the search-results URL."""

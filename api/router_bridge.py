@@ -19,8 +19,12 @@ _ROOT = os.path.dirname(_HERE)
 if _ROOT not in sys.path:
     sys.path.insert(0, _ROOT)
 
-from a2wsgi import ASGIMiddleware
-from werkzeug.middleware.dispatcher import DispatcherMiddleware
+try:
+    from a2wsgi import ASGIMiddleware
+    from werkzeug.middleware.dispatcher import DispatcherMiddleware
+    _A2WSGI_AVAILABLE = True
+except Exception:
+    _A2WSGI_AVAILABLE = False
 
 
 def attach_mobile_api(flask_app, fastapi_app=None):
@@ -30,6 +34,14 @@ def attach_mobile_api(flask_app, fastapi_app=None):
     local dev). For larger deployments, run the
     FastAPI app standalone with `uvicorn api.mobile_api:app`.
     """
+    if not _A2WSGI_AVAILABLE:
+        print(
+            "[router_bridge] a2wsgi not installed; mobile API "
+            "cannot be mounted inside Flask. Run uvicorn "
+            "api.mobile_api:app instead."
+        )
+        return flask_app
+
     if fastapi_app is None:
         from api.mobile_api import app as fastapi_app
     flask_app.wsgi_app = DispatcherMiddleware(

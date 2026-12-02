@@ -7,7 +7,11 @@ try:
     GUI_AVAILABLE = True
 except:
     GUI_AVAILABLE = False
-import pywhatkit
+try:
+    import pywhatkit
+    PYWHATKIT_AVAILABLE = True
+except Exception:
+    PYWHATKIT_AVAILABLE = False
 import time
 from datetime import datetime
 from urllib.parse import quote
@@ -82,6 +86,9 @@ class Commands:
         if not query:
             return "What should I play?"
 
+        if not PYWHATKIT_AVAILABLE:
+            return "YouTube playback is unavailable (pywhatkit not installed)."
+
         pywhatkit.playonyt(query)
         return f"Playing {query} on YouTube."
 
@@ -111,7 +118,10 @@ class Commands:
     
             if not query:
                 return "What should I play?"
-    
+
+            if not PYWHATKIT_AVAILABLE:
+                return "YouTube playback is unavailable (pywhatkit not installed)."
+
             pywhatkit.playonyt(query)
             return f"Playing {query} on Spotify."
 

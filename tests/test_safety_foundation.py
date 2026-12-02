@@ -223,10 +223,10 @@ class ToolExecutorSafetyTests(unittest.TestCase):
     def test_approval_is_single_use_and_rechecked_before_writing(self):
         result = self.executor.execute(
             "write_file",
-            {"path": "note.txt", "content": "approved"},
+            {"path": "settings.ini", "content": "approved"},
         )
         token = result["token"]
-        target = os.path.join(self.temp_dir.name, "note.txt")
+        target = os.path.join(self.temp_dir.name, "settings.ini")
         with open(target, "w", encoding="utf-8") as file:
             file.write("created while awaiting approval")
 
@@ -241,7 +241,7 @@ class ToolExecutorSafetyTests(unittest.TestCase):
     def test_expired_confirmation_cannot_be_approved(self):
         state.push_pending_confirmation("expired-token", {
             "tool_name": "write_file",
-            "tool_input": {"path": "note.txt", "content": "no"},
+            "tool_input": {"path": "settings.ini", "content": "no"},
             "expires_at": 0,
         })
 
@@ -291,6 +291,14 @@ class ExplicitRoutingTests(unittest.TestCase):
         self.assertIsNone(self.router._match_route("start a new project")[0])
         self.assertIsNone(self.router._match_route("please open calculator")[0])
         self.assertIsNone(self.router._match_route("open calculator and search")[0])
+
+    def test_unmatched_greeting_uses_llm_fallback(self):
+        router = CommandRouter()
+        with patch.object(router, "_ask_llm", return_value="Hello!") as ask_llm:
+            result = router.process("HEllo")
+
+        self.assertEqual(result, "Hello!")
+        ask_llm.assert_called_once_with("HEllo", user_id="", history_id="")
 
     def test_argument_commands_require_the_route_at_the_start(self):
         self.assertIs(

@@ -28,7 +28,6 @@ from __future__ import annotations
 
 import io
 import re
-import random
 import secrets
 import uuid
 
@@ -208,7 +207,7 @@ def register():
             )
 
             # Generate six-digit verification OTP
-            otp = f"{random.randint(100000, 999999)}"
+            otp = f"{secrets.randbelow(900_000) + 100_000}"
 
             # A code must reach the mailbox before registration can be
             # presented as successful; entering it verifies mailbox access.
@@ -443,7 +442,7 @@ def verify():
 
         if action == "resend":
 
-            otp = f"{random.randint(100000, 999999)}"
+            otp = f"{secrets.randbelow(900_000) + 100_000}"
 
             user_email = user.get("email") if isinstance(user, dict) else None
             if not user_email:
@@ -458,6 +457,9 @@ def verify():
                     user_id,
                     otp
                 )
+            except db.OTPResendRateLimitError as error:
+                flash(str(error), "error")
+                return render_template("verify.html")
             except Exception:
                 current_app.logger.exception(
                     "Failed to save verification OTP"
@@ -630,15 +632,10 @@ def profile():
 
     photo_path = user.get("profile_photo", "")
 
-    if (
-        photo_path
-        and photo_path.startswith(
-            f"users/{current_user.id}/profiles/"
-        )
-    ):
+    if photo_path:
         try:
             profile_photo_url = db.get_profile_photo_url(
-                photo_path
+                str(current_user.id)
             )
 
         except Exception:

@@ -61,7 +61,7 @@ class ObservationEngineTests(unittest.TestCase):
         executor = ToolExecutor(workspace_dir=self.temp_dir.name)
         pending = executor.execute(
             "write_file",
-            {"path": "not-created.txt", "content": "claimed"},
+            {"path": "settings.ini", "content": "claimed"},
         )
 
         with patch(

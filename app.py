@@ -28,6 +28,7 @@ try:
     from jaguar_core.autonomous import (
         run_autonomous_goal, get_job as get_autonomous_job,
         list_jobs as list_autonomous_jobs,
+        confirm_autonomous_action,
     )
     JAGUAR_AUTONOMOUS_AVAILABLE = True
 except Exception as _e:  # pragma: no cover
@@ -83,10 +84,22 @@ if os.getenv("JAGUAR_MOUNT_MOBILE_API", "0") == "1":
     try:
         from api.router_bridge import attach_mobile_api
         from api.mobile_api import app as _fastapi_app
+        from werkzeug.middleware.dispatcher import DispatcherMiddleware
         attach_mobile_api(app, _fastapi_app)
+        if not isinstance(app.wsgi_app, DispatcherMiddleware):
+            raise RuntimeError(
+                "Mobile API mount did not take effect: wsgi_app unchanged."
+            )
         print("[jaguar] FastAPI mobile API mounted at /mobile")
     except Exception as _mount_err:
         print(f"[jaguar] mobile API not mounted: {_mount_err}")
+        if os.getenv("JAGUAR_ENV", "").lower() == "production":
+            raise SystemExit(
+                "JAGUAR_MOUNT_MOBILE_API=1 but the mobile API could not be "
+                "mounted. Install a2wsgi (pip install a2wsgi) or set "
+                "JAGUAR_MOUNT_MOBILE_API=0 and run uvicorn "
+                "api.mobile_api:app separately."
+            )
 
 
 # ---------------------------------
@@ -430,6 +443,21 @@ def autonomous_status(job_id: str):
     job = get_autonomous_job(job_id, user_id=str(current_user.id))
     if not job:
         return jsonify({"ok": False, "error": "Unknown job_id"}), 404
+    return jsonify({"ok": True, "job": job.to_dict()})
+
+
+@app.route("/autonomous/<job_id>/confirm", methods=["POST"])
+@login_required
+def autonomous_confirm(job_id: str):
+    data = request.get_json(silent=True) or {}
+    job = confirm_autonomous_action(
+        job_id,
+        data.get("token", ""),
+        data.get("decision", ""),
+        user_id=str(current_user.id),
+    )
+    if not job:
+        return jsonify({"ok": False, "error": "Pending action not found."}), 404
     return jsonify({"ok": True, "job": job.to_dict()})
 
 

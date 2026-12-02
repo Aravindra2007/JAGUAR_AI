@@ -22,6 +22,11 @@ from .planner import Plan, PlanStep
 from .automation import BrowserAutomation, SystemAutomation
 from . import memory
 from llm_client import ask, LLMError
+from action_authorization import (
+    action_fingerprint,
+    consume_action_grant,
+    requires_confirmation,
+)
 
 
 @dataclass
@@ -116,7 +121,10 @@ class PlanExecutor:
             sr = self._run_step(step, report)
             sr.elapsed = time.time() - t0
             report.steps.append(sr)
-            if not sr.ok and step.action in ("open_website", "search", "apply_jobs"):
+            if not sr.ok and (
+                step.action in ("open_website", "search", "apply_jobs")
+                or sr.data.get("authorization_required")
+            ):
                 # Record but keep going - later steps may still produce useful output.
                 report.ok = False
             if step.action == "done":
@@ -130,8 +138,34 @@ class PlanExecutor:
     # Step dispatch
     # ----------------------------------------
 
-    def _run_step(self, step: PlanStep, report: ExecutionReport) -> StepReport:
+    def _run_step(
+        self,
+        step: PlanStep,
+        report: ExecutionReport,
+        *,
+        authorization_token: str = "",
+    ) -> StepReport:
         action = step.action.lower()
+        payload = {
+            "description": step.description,
+            "target": step.target,
+            "params": step.params or {},
+        }
+        if requires_confirmation("plan", action, payload) and not consume_action_grant(
+            authorization_token,
+            self.user_id,
+            "plan",
+            action,
+            action_fingerprint(action, payload),
+        ):
+            return StepReport(
+                step.id,
+                action,
+                step.description,
+                False,
+                "This action requires explicit user authorization.",
+                data={"authorization_required": True},
+            )
 
         if action == "open_website":
             res = self.browser.open_website(step.target or "")

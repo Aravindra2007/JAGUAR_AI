@@ -8,6 +8,7 @@ from __future__ import annotations
 import json
 import mimetypes
 import os
+import secrets
 import uuid
 
 from pathlib import Path
@@ -18,7 +19,10 @@ import firebase_admin
 from firebase_admin import auth as firebase_auth, credentials, firestore
 
 from flask import current_app
-from supabase import create_client
+try:
+    from supabase import create_client
+except Exception:
+    create_client = None
 from werkzeug.security import check_password_hash, generate_password_hash
 from werkzeug.utils import secure_filename
 
@@ -39,6 +43,10 @@ class DBError(Exception):
 
 class StorageError(Exception):
     """Raised when a Supabase Storage operation fails."""
+
+
+class OTPResendRateLimitError(DBError):
+    """Raised when an account requests verification codes too frequently."""
 
 
 # ==========================================================
@@ -115,6 +123,11 @@ def _storage():
 
     if _supabase_client is not None:
         return _supabase_client
+
+    if create_client is None:
+        raise StorageError(
+            "Supabase package is not installed."
+        )
 
     supabase_url = os.getenv("SUPABASE_URL")
     supabase_key = os.getenv("SUPABASE_SECRET_KEY")
@@ -356,44 +369,100 @@ def get_user_by_email(email: str):
 def save_otp(
     user_id: str,
     otp_code: str,
-    expiry_minutes: int = 10
+    expiry_minutes: int = 10,
 ):
-    expiry_time = (
-        _now() + timedelta(minutes=expiry_minutes)
-    )
+    if not user_id:
+        raise DBError("An account is required to save a verification code.")
 
-    # set(..., merge=True) creates the document if missing instead of
-    # raising like .update() does when the user document doesn't exist.
-    _user_ref(user_id).set({
-        "otp_code": otp_code,
-        "otp_expires_at": expiry_time,
-    }, merge=True)
+    now = _now()
+    user_ref = _user_ref(user_id)
+    transaction = _client().transaction()
+
+    @firestore.transactional
+    def save(transaction):
+        snapshot = user_ref.get(transaction=transaction)
+        if not snapshot.exists:
+            raise DBError("Account not found.")
+        user = snapshot.to_dict() or {}
+        if user.get("verified"):
+            raise DBError("This account is already verified.")
+
+        sent_at = [
+            timestamp
+            for timestamp in user.get("otp_sent_at", [])
+            if isinstance(timestamp, datetime)
+            and now - timestamp < timedelta(hours=1)
+        ]
+        latest_send = max(sent_at, default=None)
+        if latest_send and (now - latest_send).total_seconds() < 60:
+            raise OTPResendRateLimitError(
+                "Please wait one minute before requesting another verification code."
+            )
+        if len(sent_at) >= 5:
+            raise OTPResendRateLimitError(
+                "Too many verification codes were requested. Try again in an hour."
+            )
+
+        sent_at.append(now)
+        transaction.set(user_ref, {
+            "otp_code": str(otp_code),
+            "otp_expires_at": now + timedelta(minutes=expiry_minutes),
+            "otp_attempts": 0,
+            "otp_sent_at": sent_at[-5:],
+        }, merge=True)
+
+    save(transaction)
 
 
 def verify_otp(user_id: str, otp_code: str) -> bool:
-
-    user = get_user_by_id(user_id)
-
-    if not user:
+    if not user_id:
         return False
 
-    stored_otp = user.get("otp_code")
-    expiry = user.get("otp_expires_at")
+    user_ref = _user_ref(user_id)
+    transaction = _client().transaction()
+    now = _now()
 
-    if (
-        stored_otp == otp_code
-        and expiry
-        and expiry > _now()
-    ):
-        _user_ref(user_id).update({
+    @firestore.transactional
+    def verify(transaction):
+        snapshot = user_ref.get(transaction=transaction)
+        if not snapshot.exists:
+            return False
+
+        user = snapshot.to_dict() or {}
+        stored_otp = user.get("otp_code")
+        expiry = user.get("otp_expires_at")
+        attempts = int(user.get("otp_attempts", 0) or 0)
+        if not stored_otp or not expiry:
+            return False
+        if expiry <= now:
+            transaction.update(user_ref, {
+                "otp_code": None,
+                "otp_expires_at": None,
+                "otp_attempts": 0,
+            })
+            return False
+        if attempts >= 5:
+            return False
+        if not secrets.compare_digest(str(stored_otp), str(otp_code)):
+            attempts += 1
+            updates = {"otp_attempts": attempts}
+            if attempts >= 5:
+                updates.update({
+                    "otp_code": None,
+                    "otp_expires_at": None,
+                })
+            transaction.update(user_ref, updates)
+            return False
+
+        transaction.update(user_ref, {
             "verified": True,
             "otp_code": None,
-            "otp_expires_at": None
+            "otp_expires_at": None,
+            "otp_attempts": 0,
         })
-
         return True
 
-    return False
+    return bool(verify(transaction))
 
 
 # ==========================================================
@@ -964,18 +1033,42 @@ def update_profile_photo(
         ) from exc
 
     # Delete previous profile photo only after successful update.
-    if (
-        old_photo
-        and old_photo.startswith(
-            f"users/{user_id}/profiles/"
-        )
-    ):
+    if old_photo:
         try:
+            _validate_profile_cloud_path(old_photo, user_id)
             delete_storage_file(old_photo)
+        except DBError:
+            pass
         except Exception:
             pass
 
     return cloud_path
+
+def _validate_profile_cloud_path(cloud_path: str, user_id: str) -> str:
+    """Normalize and validate a Supabase storage path for a user's
+    profile picture.
+
+    Rejects path traversal (.., leading /, backslashes) and verifies
+    the normalized path is under users/<user_id>/profiles/.
+
+    Returns the normalized path, or raises DBError on failure.
+    """
+    if not cloud_path or not isinstance(cloud_path, str):
+        raise DBError("Invalid profile picture reference.")
+
+    # Reject traversal sequences and absolute paths.
+    normalized = cloud_path.replace("\\", "/")
+    if ".." in normalized.split("/"):
+        raise DBError("Invalid profile picture reference.")
+    if normalized.startswith("/"):
+        raise DBError("Invalid profile picture reference.")
+
+    expected_prefix = f"users/{user_id}/profiles/"
+    if not normalized.startswith(expected_prefix):
+        raise DBError("Invalid profile picture reference.")
+
+    return normalized
+
 
 def get_profile_photo_url(
     user_id: str,
@@ -994,10 +1087,7 @@ def get_profile_photo_url(
     if not cloud_path:
         return None
 
-    if not cloud_path.startswith(
-        f"users/{user_id}/profiles/"
-    ):
-        raise DBError("Invalid profile picture reference.")
+    _validate_profile_cloud_path(cloud_path, str(user_id))
 
     return get_storage_url(cloud_path, expires_in)
 

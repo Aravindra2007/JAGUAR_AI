@@ -2,10 +2,9 @@
 
 
 import tkinter as tk
-from threading import Thread
+from threading import Thread, current_thread, main_thread
 from PIL import Image, ImageTk, ImageDraw
 import os
-import queue
 import queue
 
 
@@ -37,6 +36,9 @@ class JaguarOverlay:
 
         # Thread-safe UI updates
         self.update_queue = queue.Queue()
+
+        # Destroyed flag for safe shutdown from background threads
+        self._destroyed = False
 
         # Callbacks
         self.start_callback = start_callback
@@ -642,6 +644,9 @@ class JaguarOverlay:
 
     def update_status_internal(self, status):
 
+        if self._destroyed:
+            return
+
         self.status = status
 
         if not self.status_label:
@@ -699,6 +704,9 @@ class JaguarOverlay:
 
     def process_queue(self):
 
+        if self._destroyed:
+            return
+
         try:
 
             while True:
@@ -719,7 +727,7 @@ class JaguarOverlay:
         except queue.Empty:
             pass
 
-        if self.root:
+        if self.root and not self._destroyed:
 
             self.root.after(
                 50,
@@ -831,6 +839,7 @@ class JaguarOverlay:
     # ==========================================================
 
     def close_app(self, event=None):
+        self._destroyed = True
         if self.root:
             self.root.withdraw()
 
@@ -898,7 +907,16 @@ overlay_instance = JaguarOverlay(
 # START OVERLAY
 # ==============================================================
 
+import threading
+
+_main_thread_id = main_thread().ident
+
+
 def start_overlay():
+    if current_thread().ident != _main_thread_id:
+        raise RuntimeError(
+            "Overlay must be started from the main thread (Tkinter requirement)."
+        )
     if overlay_instance.root is None:
         overlay_instance.run()
     else:
@@ -912,6 +930,8 @@ def start_overlay():
 
 
 def update_overlay(status):
+    if overlay_instance._destroyed:
+        return
     overlay_instance.update_status(status)
 
 

@@ -13,7 +13,8 @@ import threading
 import time
 import copy
 
-import overlay # New overlay integration
+# overlay is imported lazily in set_status() to avoid requiring
+# tkinter (and a display) at module import time in headless servers.
 
 _lock = threading.RLock()
 
@@ -158,9 +159,10 @@ def set_status(status):
     global _current_status
     with _lock:
         _current_status = status
-    # PyQt GUI operations must run on the main thread, never while
-    # holding the state lock from a background thread.
+    # GUI updates go through the overlay's thread-safe queue.
+    # Import overlay lazily so headless servers don't require tkinter.
     try:
+        import overlay
         overlay.update_overlay(status)
     except Exception:
         pass
@@ -336,20 +338,27 @@ def push_pending_confirmation(token, envelope):
         _pending_confirmations[token] = envelope
 
 
-def pop_pending_confirmation(token):
-    pending, _expired = take_pending_confirmation(token)
+def pop_pending_confirmation(token, user_id=None):
+    pending, _expired = take_pending_confirmation(token, user_id=user_id)
     return pending
 
 
 def take_pending_confirmation(token, user_id=None):
     with _lock:
         envelope = _pending_confirmations.get(token)
-        if (
-            envelope is not None
-            and user_id is not None
-            and str(envelope.get("user_id") or "") != str(user_id or "")
-        ):
+        if envelope is None:
             return None, False
+
+        stored_user_id = envelope.get("user_id")
+
+        # A confirmation created for a specific user can only be taken
+        # by that user. Reject missing user_id for user-scoped tokens.
+        if stored_user_id is not None:
+            if user_id is None:
+                return None, False
+            if str(stored_user_id) != str(user_id):
+                return None, False
+
         envelope = _pending_confirmations.pop(token, None)
         if envelope is None:
             return None, False

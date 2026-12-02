@@ -113,29 +113,26 @@ class PlanExecutionTests(unittest.TestCase):
 
     def test_pauses_and_resumes_for_each_confirmation(self):
         result = execute_plan({
-            "goal": "Create a folder and Python file",
+            "goal": "Create two configuration files",
             "response": "",
             "steps": [
                 {
-                    "id": "folder",
-                    "tool": "create_folder",
-                    "input": {"path": "AI_Project"},
+                    "id": "settings",
+                    "tool": "write_file",
+                    "input": {"path": "settings.ini", "content": "mode=safe\n"},
                     "depends_on": [],
                 },
                 {
-                    "id": "file",
+                    "id": "config",
                     "tool": "write_file",
-                    "input": {
-                        "path": "AI_Project/main.py",
-                        "content": "print('hello')\n",
-                    },
-                    "depends_on": ["folder"],
+                    "input": {"path": "config.toml", "content": "enabled=true\n"},
+                    "depends_on": [],
                 },
             ],
         }, self.executor, continuation={"provider": "OpenAI", "messages": []})
 
         self.assertEqual(result["kind"], "confirmation")
-        self.assertIn("Create folder", result["envelope"]["prompt"])
+        self.assertIn("settings.ini", result["envelope"]["prompt"])
         first_pending = task_state.peek_pending_plan(result["envelope"]["token"])
         self.assertIsNotNone(first_pending)
         task_id = first_pending["task_id"]
@@ -143,28 +140,24 @@ class PlanExecutionTests(unittest.TestCase):
 
         result = resume_plan(result["envelope"]["token"], "yes", self.executor)
         self.assertEqual(result["kind"], "confirmation")
-        self.assertIn("Write", result["envelope"]["prompt"])
+        self.assertIn("config.toml", result["envelope"]["prompt"])
         second_pending = task_state.peek_pending_plan(result["envelope"]["token"])
         self.assertIsNotNone(second_pending)
         self.assertEqual(second_pending["task_id"], task_id)
-        self.assertEqual(second_pending["completed_steps"], ["folder"])
+        self.assertEqual(second_pending["completed_steps"], ["settings"])
         self.assertEqual(len(second_pending["observations"]), 1)
 
         result = resume_plan(result["envelope"]["token"], "yes", self.executor)
         self.assertTrue(result["success"])
         self.assertEqual(result["continuation"]["provider"], "OpenAI")
-        self.assertTrue(os.path.isdir(os.path.join(self.temp_dir.name, "AI_Project")))
-        with open(
-            os.path.join(self.temp_dir.name, "AI_Project", "main.py"),
-            encoding="utf-8",
-        ) as file:
-            self.assertEqual(file.read(), "print('hello')\n")
+        self.assertTrue(os.path.isfile(os.path.join(self.temp_dir.name, "settings.ini")))
+        self.assertTrue(os.path.isfile(os.path.join(self.temp_dir.name, "config.toml")))
         self.assertEqual(
             [step["status"] for step in result["plan"]["steps"]],
             ["completed", "completed"],
         )
 
-    def test_approved_document_directory_skips_related_file_confirmations(self):
+    def test_ordinary_document_files_execute_without_confirmation(self):
         documents = os.path.join(self.temp_dir.name, "documents")
         os.mkdir(documents)
         executor = ToolExecutor(
@@ -189,17 +182,12 @@ class PlanExecutionTests(unittest.TestCase):
             ],
         }, executor, continuation={"user_id": "document-owner"})
 
-        self.assertEqual(result["kind"], "confirmation")
-        self.assertIn("without asking again until Jaguar restarts", result["envelope"]["prompt"])
-
-        result = resume_plan(result["envelope"]["token"], "yes", executor)
-
         self.assertEqual(result["kind"], "result")
         self.assertTrue(result["success"])
         self.assertTrue(os.path.isfile(os.path.join(documents, "first.txt")))
         self.assertTrue(os.path.isfile(os.path.join(documents, "second.txt")))
 
-    def test_document_approval_does_not_cover_other_directories_or_users(self):
+    def test_configuration_files_require_per_action_confirmation(self):
         documents = os.path.join(self.temp_dir.name, "documents")
         other_directory = os.path.join(self.temp_dir.name, "other")
         os.mkdir(documents)
@@ -210,25 +198,25 @@ class PlanExecutionTests(unittest.TestCase):
         )
         result = owner_executor.execute(
             "write_file",
-            {"path": "documents/approved.txt", "content": "approved"},
+            {"path": "documents/settings.yaml", "content": "approved"},
         )
         approved = owner_executor.execute_confirmed_result(result["token"], "yes")
         self.assertTrue(approved["success"])
 
         different_directory = owner_executor.execute(
             "write_file",
-            {"path": "other/unapproved.txt", "content": "not approved"},
+            {"path": "other/config.toml", "content": "not approved"},
         )
         different_user = ToolExecutor(
             workspace_dir=self.temp_dir.name,
             user_id="another-user",
         ).execute(
             "write_file",
-            {"path": "documents/other-user.txt", "content": "not approved"},
+            {"path": "documents/config.json", "content": "not approved"},
         )
         existing_file = owner_executor.execute(
             "write_file",
-            {"path": "documents/approved.txt", "content": "overwrite"},
+            {"path": "documents/settings.yaml", "content": "overwrite"},
         )
         other_action = owner_executor.execute(
             "create_folder",
@@ -239,8 +227,8 @@ class PlanExecutionTests(unittest.TestCase):
         self.assertEqual(different_user["kind"], "confirmation")
         self.assertEqual(existing_file["kind"], "result")
         self.assertFalse(existing_file["success"])
-        self.assertEqual(other_action["kind"], "confirmation")
-        with open(os.path.join(documents, "approved.txt"), encoding="utf-8") as file:
+        self.assertEqual(other_action["kind"], "result")
+        with open(os.path.join(documents, "settings.yaml"), encoding="utf-8") as file:
             self.assertEqual(file.read(), "approved")
 
     def test_web_pending_confirmations_are_restored_only_for_their_owner(self):
@@ -274,11 +262,11 @@ class PlanExecutionTests(unittest.TestCase):
             user_id="account-2",
         )
         result = execute_plan({
-            "goal": "Create a folder",
+            "goal": "Create a configuration file",
             "steps": [{
-                "id": "folder",
-                "tool": "create_folder",
-                "input": {"path": "Owned"},
+                "id": "config",
+                "tool": "write_file",
+                "input": {"path": "settings.ini", "content": "mode=safe"},
                 "depends_on": [],
             }],
         }, owner_executor, continuation={"user_id": "account-1"})
@@ -286,11 +274,10 @@ class PlanExecutionTests(unittest.TestCase):
 
         rejected = resume_plan(token, "yes", other_executor)
         self.assertFalse(rejected["success"])
-        self.assertFalse(os.path.exists(os.path.join(self.temp_dir.name, "Owned")))
 
         resumed = resume_plan(token, "yes", owner_executor)
         self.assertTrue(resumed["success"])
-        self.assertTrue(os.path.isdir(os.path.join(self.temp_dir.name, "Owned")))
+        self.assertTrue(os.path.isfile(os.path.join(self.temp_dir.name, "settings.ini")))
 
     def test_existing_folder_is_satisfied_and_plan_continues(self):
         os.mkdir(os.path.join(self.temp_dir.name, "AI_Project"))
@@ -313,17 +300,22 @@ class PlanExecutionTests(unittest.TestCase):
             ],
         }, self.executor)
 
-        self.assertEqual(result["kind"], "confirmation")
-        self.assertEqual(result["envelope"]["tool_name"], "write_file")
+        self.assertEqual(result["kind"], "result")
+        self.assertTrue(result["success"])
+        self.assertTrue(os.path.isfile(os.path.join(self.temp_dir.name, "AI_Project", "main.py")))
 
-    def test_open_folder_is_confined_and_requires_approval(self):
+    def test_open_folder_is_confined_and_executes_without_confirmation(self):
         os.mkdir(os.path.join(self.temp_dir.name, "AI_Project"))
 
-        result = self.executor.execute("open_folder", {"path": "AI_Project"})
-        outside = self.executor.execute("open_folder", {"path": ".."})
+        with patch(
+            "tool_executor.run_confirmed",
+            return_value={"success": True, "text": "Opened folder."},
+        ) as run:
+            result = self.executor.execute("open_folder", {"path": "AI_Project"})
+            outside = self.executor.execute("open_folder", {"path": ".."})
 
-        self.assertEqual(result["kind"], "confirmation")
-        self.assertEqual(result["tool_name"], "open_folder")
+        self.assertEqual(result["kind"], "result")
+        run.assert_called_once()
         self.assertEqual(outside["kind"], "result")
         self.assertFalse(outside["success"])
 
@@ -404,19 +396,19 @@ class PlanExecutionTests(unittest.TestCase):
 
     def test_denial_blocks_dependent_steps(self):
         result = execute_plan({
-            "goal": "Create folder and file",
+            "goal": "Type and then press Enter",
             "steps": [
                 {
-                    "id": "folder",
-                    "tool": "create_folder",
-                    "input": {"path": "Project"},
+                    "id": "type",
+                    "tool": "desktop_type",
+                    "input": {"text": "Hello"},
                     "depends_on": [],
                 },
                 {
-                    "id": "file",
-                    "tool": "write_file",
-                    "input": {"path": "Project/main.py", "content": ""},
-                    "depends_on": ["folder"],
+                    "id": "press",
+                    "tool": "desktop_press",
+                    "input": {"key": "enter"},
+                    "depends_on": ["type"],
                 },
                 {
                     "id": "list",
@@ -434,7 +426,6 @@ class PlanExecutionTests(unittest.TestCase):
             [step["status"] for step in result["plan"]["steps"]],
             ["failed", "blocked", "completed"],
         )
-        self.assertFalse(os.path.exists(os.path.join(self.temp_dir.name, "Project")))
 
 
 class PlannerRoutingIntegrationTests(unittest.TestCase):
@@ -564,23 +555,55 @@ class PlannerRoutingIntegrationTests(unittest.TestCase):
             }
             continuation = {"provider": "OpenAI", "messages": []}
             config = {"workspace_dir": workspace}
-            with patch(
-                "router.review_results",
-                return_value={
-                    "complete": False,
-                    "response": "The folder still needs to be opened.",
-                    "steps": [{
-                        "id": "open",
-                        "tool": "open_folder",
-                        "input": {"path": "Project"},
-                        "depends_on": [],
-                    }],
-                },
+            with (
+                patch(
+                    "router.review_results",
+                    side_effect=[
+                        {
+                            "complete": False,
+                            "response": "The folder still needs to be opened.",
+                            "steps": [{
+                                "id": "open",
+                                "tool": "open_folder",
+                                "input": {"path": "Project"},
+                                "depends_on": [],
+                            }],
+                        },
+                        {
+                            "complete": True,
+                            "response": "The project folder is open.",
+                            "steps": [],
+                        },
+                    ],
+                ),
+                patch(
+                    "router.execute_plan",
+                    return_value={
+                        "kind": "result",
+                        "success": True,
+                        "text": "The folder still needs to be opened.",
+                        "plan": {
+                            "goal": "Create and open a project",
+                            "steps": [{
+                                "id": "open",
+                                "tool": "open_folder",
+                                "input": {"path": "Project"},
+                                "status": "completed",
+                            }],
+                        },
+                    },
+                ) as execute,
             ):
                 result = router._review_plan_results(execution, continuation, config)
 
-        self.assertEqual(result["type"], "needs_confirmation")
-        self.assertEqual(result["envelope"]["tool_name"], "open_folder")
+        self.assertEqual(
+            result,
+            "The first part is complete.\nFollow-up:\nThe project folder is open.",
+        )
+        self.assertEqual(
+            execute.call_args.args[0]["steps"][0]["tool"],
+            "open_folder",
+        )
 
     def test_review_does_not_retry_a_previously_attempted_action(self):
         router = object.__new__(CommandRouter)

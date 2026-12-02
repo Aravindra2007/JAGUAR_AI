@@ -16,6 +16,7 @@ from plan_executor import (
     resume_plan,
 )
 from jaguar_core import memory
+from jaguar_core.autonomous import resolve_autonomous_confirmation
 
 
 logger = logging.getLogger(__name__)
@@ -128,7 +129,7 @@ class CommandRouter:
             return result
 
         route = None if self._is_compound_request(text) else self._match_route(text)
-        if route is not None:
+        if route is not None and route[0] is not None:
             func, matched = route
             if getattr(func, "__name__", "") in {
                 "_desktop_click", "_desktop_type", "_desktop_press",
@@ -457,6 +458,14 @@ class CommandRouter:
         dependency becomes ready; UI surfaces render it like the first.
         """
         user_id = str(user_id or state.get_current_user_id() or "")
+        autonomous_result = resolve_autonomous_confirmation(
+            token,
+            decision,
+            user_id=user_id,
+        )
+        if autonomous_result is not None:
+            return autonomous_result
+
         cfg = state.get_llm_config(user_id=user_id or None)
         workspace_dir = cfg.get("workspace_dir", "") or ""
         executor = ToolExecutor(

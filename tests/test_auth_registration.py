@@ -49,16 +49,11 @@ class RegistrationEmailTests(unittest.TestCase):
                 data=self._registration_form("jane@gmail.com"),
             )
 
-        self.assertEqual(response.status_code, 302)
-        self.assertEqual(response.headers["Location"], "/verify")
+        # Email failure returns to register page (200), not a redirect.
+        # No verification session is created when no code was sent.
+        self.assertEqual(response.status_code, 200)
         with self.client.session_transaction() as session:
-            self.assertEqual(session["verify_user_id"], "user-1")
-            messages = [message for _, message in session["_flashes"]]
-        self.assertIn(
-            "We couldn't send a verification code. "
-            "Check the email address and try resending the code.",
-            messages,
-        )
+            self.assertNotIn("verify_user_id", session)
 
     def test_reports_failed_resend(self):
         user = {"email": "jane@gmail.com"}
