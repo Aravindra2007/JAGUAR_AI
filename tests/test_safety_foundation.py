@@ -283,22 +283,22 @@ class ExplicitRoutingTests(unittest.TestCase):
 
     def test_matches_explicit_commands_case_insensitively(self):
         self.assertIs(
-            self.router._match_route("  OPEN CALCULATOR "),
+            self.router._match_route("  OPEN CALCULATOR ")[0],
             self.router.routes["open calculator"],
         )
 
     def test_does_not_match_an_incidental_open_keyword(self):
-        self.assertIsNone(self.router._match_route("start a new project"))
-        self.assertIsNone(self.router._match_route("please open calculator"))
-        self.assertIsNone(self.router._match_route("open calculator and search"))
+        self.assertIsNone(self.router._match_route("start a new project")[0])
+        self.assertIsNone(self.router._match_route("please open calculator")[0])
+        self.assertIsNone(self.router._match_route("open calculator and search")[0])
 
     def test_argument_commands_require_the_route_at_the_start(self):
         self.assertIs(
-            self.router._match_route("search machine learning internships"),
+            self.router._match_route("search machine learning internships")[0],
             self.router.routes["search"],
         )
         self.assertIsNone(
-            self.router._match_route("please search machine learning internships")
+            self.router._match_route("please search machine learning internships")[0]
         )
 
     def test_multi_action_phrasing_bypasses_legacy_single_command_routes(self):

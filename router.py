@@ -1,5 +1,4 @@
 import json
-import json
 import logging
 import re
 
@@ -130,14 +129,25 @@ class CommandRouter:
 
         route = None if self._is_compound_request(text) else self._match_route(text)
         if route is not None:
-            route_text = (
-                text
-                if getattr(route, "__name__", "") in {
-                    "_desktop_click", "_desktop_type", "_desktop_press",
-                }
-                else text.lower()
-            )
-            result = route(route_text)
+            func, matched = route
+            if getattr(func, "__name__", "") in {
+                "_desktop_click", "_desktop_type", "_desktop_press",
+            }:
+                route_text = text
+            elif matched:
+                route_text = re.sub(
+                    r"^" + re.escape(matched) + r"\s+",
+                    "",
+                    text,
+                    count=1,
+                    flags=re.I,
+                ).strip()
+            else:
+                route_text = text
+            try:
+                result = func(route_text)
+            except Exception as e:
+                result = f"Sorry Sir, I couldn't run that command: {e}"
             self._persist(text, result, user_id=owner)
             return result
 
@@ -148,7 +158,12 @@ class CommandRouter:
         return result
 
     def _match_route(self, text):
-        """Match explicit commands; leave other phrasing to the LLM."""
+        """Match explicit commands; leave other phrasing to the LLM.
+
+        Returns (function, matched_command) or (None, None). The matched
+        command is the normalized route key so callers can strip it from
+        the original (case-preserving) text before execution.
+        """
         normalized = re.sub(r"\s+", " ", text.strip().casefold())
         normalized_routes = {
             re.sub(r"\s+", " ", command.strip().casefold()): function
@@ -156,7 +171,7 @@ class CommandRouter:
         }
         exact_match = normalized_routes.get(normalized)
         if exact_match is not None:
-            return exact_match
+            return exact_match, normalized
 
         # These commands accept a user-supplied argument after the phrase.
         # Keep the match anchored so incidental words don't trigger actions.
@@ -169,8 +184,8 @@ class CommandRouter:
         for command in sorted(argument_routes, key=len, reverse=True):
             function = normalized_routes.get(command)
             if function is not None and normalized.startswith(command + " "):
-                return function
-        return None
+                return function, command
+        return None, None
 
     def _desktop_click(self, text):
         target = re.sub(r"^click(?:\s+on)?\s*", "", text.strip(), count=1, flags=re.I)
@@ -467,7 +482,6 @@ class CommandRouter:
         except Exception as e:
             result = f"Sorry Sir, something went wrong running that action: {e}"
 
-        user_id = state.get_current_user_id()
         if user_id:
             try:
                 if not isinstance(result, dict):

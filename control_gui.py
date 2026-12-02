@@ -105,31 +105,52 @@ class JaguarControlCenter(QMainWindow):
         """)
 
     def update_stats(self):
-        stats = self.os.get_system_stats()
-        self.cpu_label.setText(f"CPU: {stats['cpu']}%")
-        self.ram_label.setText(f"RAM: {stats['ram']}%")
+        try:
+            stats = self.os.get_system_stats()
+            self.cpu_label.setText(f"CPU: {stats['cpu']}%")
+            self.ram_label.setText(f"RAM: {stats['ram']}%")
+        except Exception:
+            self.cpu_label.setText("CPU: n/a")
+            self.ram_label.setText("RAM: n/a")
 
     def update_status_bar(self, text):
         self.status_bar.setText(text)
 
+    def closeEvent(self, event):
+        self.timer.stop()
+        super().closeEvent(event)
+
     def execute_manual_cmd(self):
         text = self.cmd_input.text()
-        parts = text.split(" ", 2)
-        if len( the_input := text.strip() ):
-            # If bridge is active, we notify the bridge too
-            if self.bridge:
-                self.bridge.log_event(the_input)
+        the_input = text.strip()
+        if not the_input:
+            return
 
-            # Simple internal execution for testing
-            if "write_file" in the_input:
-                res = self.os.manage_file("write_file", parts[1], parts[2] if len(parts)>2 else "")
-            elif "create_folder" in the_input:
-                res = self.os.manage_file("create_folder", parts[1])
+        # If bridge is active, we notify the bridge too
+        if self.bridge:
+            log_event = getattr(self.bridge, "log_event", None)
+            if callable(log_event):
+                log_event(the_input)
+
+        # Simple internal execution for testing
+        parts = the_input.split(None, 2)
+        if not parts:
+            res = "Unknown command"
+        elif parts[0] == "write_file":
+            if len(parts) < 2:
+                res = "Usage: write_file <path> [content]"
             else:
-                res = "Unknown command"
+                res = self.os.manage_file("write_file", parts[1], parts[2] if len(parts) > 2 else "")
+        elif parts[0] == "create_folder":
+            if len(parts) < 2:
+                res = "Usage: create_folder <path>"
+            else:
+                res = self.os.manage_file("create_folder", parts[1])
+        else:
+            res = "Unknown command"
 
-            self.update_status_bar(res)
-            self.cmd_input.clear()
+        self.update_status_bar(res)
+        self.cmd_input.clear()
 
     def action_dev_suite(self):
         self.update_status_bar("Launching Dev Suite...")
@@ -155,6 +176,7 @@ class JaguarControlCenter(QMainWindow):
         self.update_status_bar(res)
 
     def emergency_stop(self):
+        self.timer.stop()
         QMessageBox.critical(self, "EMERGENCY", "All automation processes have been terminated!")
         self.update_status_bar("SYSTEM HALTED 🛑")
 
