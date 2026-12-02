@@ -210,15 +210,6 @@ def register():
             # Generate six-digit verification OTP
             otp = f"{random.randint(100000, 999999)}"
 
-            # Save OTP in Firebase
-            db.save_otp(
-                row["id"],
-                otp
-            )
-
-            # Store verification session so the user can retry delivery.
-            session["verify_user_id"] = row["id"]
-
             # A code must reach the mailbox before registration can be
             # presented as successful; entering it verifies mailbox access.
             email_sent = email_utils.send_otp_email(
@@ -229,10 +220,19 @@ def register():
             if not email_sent:
                 flash(
                     "We couldn't send a verification code. "
-                    "Check the email address and try resending the code.",
+                    "Check the email address and try again.",
                     "error"
                 )
-                return redirect(url_for("auth.verify"))
+                return render_template("register.html")
+
+            # Save OTP in Firebase only after successful email delivery.
+            db.save_otp(
+                row["id"],
+                otp
+            )
+
+            # Store verification session so the user can retry delivery.
+            session["verify_user_id"] = row["id"]
 
             flash(
                 "Account created! Please check your email "
@@ -445,15 +445,40 @@ def verify():
 
             otp = f"{random.randint(100000, 999999)}"
 
-            db.save_otp(
-                user_id,
-                otp
-            )
+            user_email = user.get("email") if isinstance(user, dict) else None
+            if not user_email:
+                flash(
+                    "Account has no email on file. Please register again.",
+                    "error"
+                )
+                return render_template("verify.html")
 
-            email_sent = email_utils.send_otp_email(
-                user["email"],
-                otp
-            )
+            try:
+                db.save_otp(
+                    user_id,
+                    otp
+                )
+            except Exception:
+                current_app.logger.exception(
+                    "Failed to save verification OTP"
+                )
+                flash(
+                    "We couldn't save the verification code. "
+                    "Please try again.",
+                    "error"
+                )
+                return render_template("verify.html")
+
+            try:
+                email_sent = email_utils.send_otp_email(
+                    user_email,
+                    otp
+                )
+            except Exception:
+                current_app.logger.exception(
+                    "Failed to send verification email"
+                )
+                email_sent = False
 
             if email_sent:
                 flash(

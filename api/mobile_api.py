@@ -60,6 +60,66 @@ APP_VERSION = "1.0.0"
 _bearer_auth = HTTPBearer(auto_error=False)
 
 
+def _handle_chat(
+    text: str,
+    cfg: LLMConfig,
+    user: Dict[str, Any],
+    source: str = "mobile",
+) -> ChatResponse:
+    """Shared chat logic used by /chat and /voice so both go through the
+    same authentication, LLM, and persistence path."""
+    agent_key = agents.pick_agent(text)
+    system_prompt = personality.build_system_prompt(
+        base_prompt="You are Jaguar, an autonomous voice/text AI assistant.",
+        agent_specialization=agents.system_prompt_for(agent_key, ""),
+        preferences=memory.get_preferences(user_id=str(user["id"])),
+    )
+    ctx = memory.recall_context_block(
+        text,
+        top_k=4,
+        user_id=str(user["id"]),
+    )
+    if ctx:
+        system_prompt += f"\n\n{ctx}"
+
+    messages: List[Dict[str, str]] = [{"role": "system", "content": system_prompt}]
+    messages.append({"role": "user", "content": text})
+
+    t0 = time.time()
+    try:
+        reply = ask(
+            cfg.provider,
+            messages,
+            api_key=cfg.api_key,
+            model=cfg.model,
+            temperature=cfg.temperature,
+            stream=False,
+            ollama_host=cfg.ollama_host,
+        )
+    except LLMError as e:
+        raise HTTPException(502, f"LLM error: {e}")
+
+    reply_text = (reply or "").strip() or "I'm not sure how to respond to that."
+
+    # Persistence must never block the response to the user.
+    try:
+        db.save_chat_message(
+            str(user["id"]),
+            text,
+            reply_text,
+            source=source,
+        )
+    except Exception as e:
+        print(f"[mobile_api] save_chat_message failed: {e}")
+
+    return ChatResponse(
+        reply=reply_text,
+        agent=agent_key,
+        recalled_context=ctx,
+        elapsed=round(time.time() - t0, 3),
+    )
+
+
 def _authenticated_user(
     credentials: Optional[HTTPAuthorizationCredentials] = Depends(_bearer_auth),
 ) -> Dict[str, Any]:
@@ -242,57 +302,11 @@ def register_routes(app: FastAPI) -> None:
         if not text:
             raise HTTPException(400, "Empty text.")
 
-        cfg = req.config or LLMConfig()
-        agent_key = agents.pick_agent(text)
-        system_prompt = personality.build_system_prompt(
-            base_prompt="You are Jaguar, an autonomous voice/text AI assistant.",
-            agent_specialization=agents.system_prompt_for(agent_key, ""),
-            preferences=memory.get_preferences(user_id=str(user["id"])),
-        )
-        ctx = memory.recall_context_block(
-            text,
-            top_k=4,
-            user_id=str(user["id"]),
-        )
-        if ctx:
-            system_prompt += f"\n\n{ctx}"
-
-        messages: List[Dict[str, str]] = [{"role": "system", "content": system_prompt}]
-        if req.history:
-            for entry in req.history[-10:]:
-                if "user" in entry:
-                    messages.append({"role": "user", "content": str(entry["user"])})
-                if "assistant" in entry:
-                    messages.append({"role": "assistant", "content": str(entry["assistant"])})
-        messages.append({"role": "user", "content": text})
-
-        t0 = time.time()
-        try:
-            reply = ask(
-                cfg.provider,
-                messages,
-                api_key=cfg.api_key,
-                model=cfg.model,
-                temperature=cfg.temperature,
-                stream=False,
-                ollama_host=cfg.ollama_host,
-            )
-        except LLMError as e:
-            raise HTTPException(502, f"LLM error: {e}")
-
-        reply_text = (reply or "").strip() or "I'm not sure how to respond to that."
-        db.save_chat_message(
-            str(user["id"]),
-            text,
-            reply_text,
+        return _handle_chat(
+            text=text,
+            cfg=req.config or LLMConfig(),
+            user=user,
             source="mobile",
-        )
-
-        return ChatResponse(
-            reply=reply_text,
-            agent=agent_key,
-            recalled_context=ctx,
-            elapsed=round(time.time() - t0, 3),
         )
 
     # -------------------------
@@ -314,13 +328,15 @@ def register_routes(app: FastAPI) -> None:
         data = await audio.read()
         transcript = _transcribe(data)
 
-        # Run the same /chat path on the transcript.
-        chat_resp = chat(
-            ChatRequest(text=transcript, config=cfg),
+        # Run the same /chat logic on the transcript (no DI bypass).
+        chat_resp = _handle_chat(
+            text=transcript,
+            cfg=cfg,
             user=user,
+            source="voice",
         )
         return VoiceResponse(
-            transcript=chat_resp.reply and transcript or transcript,
+            transcript=transcript,
             reply=chat_resp.reply,
             agent=chat_resp.agent,
         )
@@ -489,7 +505,10 @@ def register_routes(app: FastAPI) -> None:
     # -------------------------
 
     @app.post("/tts", response_model=TTSResponse)
-    def tts(req: TTSRequest) -> TTSResponse:
+    def tts(
+        req: TTSRequest,
+        user: Dict[str, Any] = Depends(_authenticated_user),
+    ) -> TTSResponse:
         text = (req.text or "").strip()
         if not text:
             raise HTTPException(400, "Empty text.")

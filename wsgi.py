@@ -34,7 +34,7 @@ def create_app():
     API at /mobile so a single gunicorn process serves both UIs."""
     from app import app as flask_app
 
-    if os.getenv("JAGUAR_MOUNT_MOBILE_API", "1") == "1":
+    if os.getenv("JAGUAR_MOUNT_MOBILE_API", "0") == "1":
         try:
             from api.router_bridge import attach_mobile_api
             from api.mobile_api import app as fastapi_app

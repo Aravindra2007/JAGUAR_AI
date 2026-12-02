@@ -11,9 +11,11 @@
 import os
 import threading
 import time
+import copy
+
 import overlay # New overlay integration
 
-_lock = threading.Lock()
+_lock = threading.RLock()
 
 _current_status = "Idle"
 _current_text = "Welcome to Jaguar AI"
@@ -156,7 +158,12 @@ def set_status(status):
     global _current_status
     with _lock:
         _current_status = status
-    overlay.update_overlay(status) # Update the visual overlay
+    # PyQt GUI operations must run on the main thread, never while
+    # holding the state lock from a background thread.
+    try:
+        overlay.update_overlay(status)
+    except Exception:
+        pass
 
 
 def set_text(text):
@@ -299,7 +306,7 @@ def get_llm_config(user_id=None):
             if user_id is None
             else _user_llm_configs.get(str(user_id), _default_llm_config)
         )
-        return dict(config)
+        return copy.deepcopy(config)
 
 
 # ---------------------------------

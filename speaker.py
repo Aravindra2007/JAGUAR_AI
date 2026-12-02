@@ -1,20 +1,12 @@
 """
 Text-to-speech for Jaguar AI, with a real Stop button.
 
-The original version used pyttsx3.runAndWait() (blocks until finished,
-un-interruptible) and the `playsound` package for gTTS (also blocking,
-no way to cut it off mid-sentence). Both meant clicking "Stop" only
-stopped *future* speech - anything already playing kept talking.
-
-This version:
-  - keeps ONE persistent pyttsx3 engine so `engine.stop()` called from
-    another thread actually interrupts runAndWait() in the speaking
-    thread (this is the documented, supported way to stop pyttsx3).
-  - uses pygame.mixer for gTTS playback instead of playsound, polling
-    in small slices so a stop request is honored within ~100ms instead
-    of waiting for the whole clip to finish.
-  - tracks "is speaking" in state.py so the GUI can show a speaking
-    indicator and disable/enable the Stop button intelligently.
+Thread-safety notes:
+  - All pyttsx3 engine operations are serialized behind _engine_op_lock so
+    a speaking thread's say()+runAndWait() cannot race with
+    stop_speaking()'s engine.stop() called from another thread.
+  - pygame.mixer initialization is serialized behind _mixer_lock so two
+    threads cannot call init() concurrently.
 """
 
 import os
@@ -26,11 +18,15 @@ import pyttsx3
 from languages import get_gtts_code
 import state
 
+
 _engine_lock = threading.Lock()
 _engine = None
 
+_engine_op_lock = threading.Lock()
+
 _stop_event = threading.Event()
 _mixer_ready = False
+_mixer_lock = threading.Lock()
 
 
 def _get_engine():
@@ -44,36 +40,41 @@ def _get_engine():
 
 def _ensure_mixer():
     global _mixer_ready
-    if not _mixer_ready:
-        import pygame
-        pygame.mixer.init()
-        _mixer_ready = True
+    with _mixer_lock:
+        if not _mixer_ready:
+            import pygame
+            pygame.mixer.init()
+            _mixer_ready = True
 
 
 def stop_speaking():
     """Interrupt whatever is currently being spoken, immediately."""
     _stop_event.set()
 
-    try:
-        engine = _get_engine()
-        engine.stop()
-    except Exception:
-        pass
+    # Serialize with any in-progress speak() so engine.stop() and
+    # engine.say()/runAndWait() never run concurrently.
+    with _engine_op_lock:
+        try:
+            engine = _get_engine()
+            engine.stop()
+        except Exception:
+            pass
 
-    try:
-        if _mixer_ready:
-            import pygame
-            pygame.mixer.music.stop()
-    except Exception:
-        pass
+        try:
+            if _mixer_ready:
+                import pygame
+                pygame.mixer.music.stop()
+        except Exception:
+            pass
 
     state.set_speaking(False)
 
 
 def _speak_pyttsx3(text):
-    engine = _get_engine()
-    engine.say(text)
-    engine.runAndWait()
+    with _engine_op_lock:
+        engine = _get_engine()
+        engine.say(text)
+        engine.runAndWait()
 
 
 def _speak_gtts(text, lang_code):

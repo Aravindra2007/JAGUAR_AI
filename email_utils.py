@@ -3,6 +3,7 @@ from email.mime.text import MIMEText
 from email.mime.multipart import MIMEMultipart
 import os
 
+
 def send_otp_email(email, otp):
     """
     Sends a 6-digit OTP verification email to the user.
@@ -11,7 +12,11 @@ def send_otp_email(email, otp):
     sender_email = os.getenv("MAIL_USERNAME")
     sender_password = os.getenv("MAIL_PASSWORD")
     smtp_server = os.getenv("MAIL_SERVER", "smtp.gmail.com")
-    smtp_port = int(os.getenv("MAIL_PORT", 587))
+
+    try:
+        smtp_port = int(os.getenv("MAIL_PORT", 587))
+    except (TypeError, ValueError):
+        smtp_port = 587
 
     if not sender_email or not sender_password:
         print("Error: MAIL_USERNAME or MAIL_PASSWORD not set in environment.")
@@ -40,14 +45,20 @@ def send_otp_email(email, otp):
     """
     message.attach(MIMEText(body, "html"))
 
+    server = None
     try:
         # Connect to the SMTP server
-        server = smtplib.SMTP(smtp_server, smtp_port)
+        server = smtplib.SMTP(smtp_server, smtp_port, timeout=30)
         server.starttls()  # Secure the connection
         server.login(sender_email, sender_password)
         refused_recipients = server.send_message(message)
-        server.quit()
         return not refused_recipients
     except Exception as e:
         print(f"Failed to send OTP email to {email}: {e}")
         return False
+    finally:
+        if server is not None:
+            try:
+                server.quit()
+            except Exception:
+                pass

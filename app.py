@@ -60,6 +60,10 @@ try:
 except Exception as e:
     print(f"WARNING: could not initialize Firebase ({e}). "
           "Set FIREBASE_CREDENTIALS_PATH or FIREBASE_CREDENTIALS_JSON.")
+    if os.getenv("JAGUAR_ENV", "").lower() == "production":
+        raise RuntimeError(
+            f"Firebase initialization is required in production: {e}"
+        ) from e
 
 init_auth(app)
 
@@ -108,7 +112,7 @@ def home():
 @login_required
 def command():
 
-    data = request.get_json()
+    data = request.get_json() or {}
     text = data.get("text", "").strip()
     state.set_current_user(current_user.id, current_user.username)
 
@@ -241,7 +245,7 @@ def clear():
 @login_required
 def mute():
 
-    data = request.get_json()
+    data = request.get_json() or {}
     muted = bool(data.get("muted", False))
 
     state.set_muted(muted)

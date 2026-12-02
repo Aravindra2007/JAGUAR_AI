@@ -260,35 +260,50 @@ def create_user(
             "Password must be at least 6 characters."
         )
 
-    if (
-        _find_user("username", username)
-        or _find_user("email", email)
-    ):
-        raise DBError(
-            "That username or email is already registered."
+    # Use a Firestore transaction to prevent TOCTOU duplicate-account
+    # races under concurrent registration requests.
+    client = _client()
+
+    @firestore.transactional
+    def _create_in_transaction(transaction):
+        if (
+            _find_user("username", username)
+            or _find_user("email", email)
+        ):
+            raise DBError(
+                "That username or email is already registered."
+            )
+
+        user_id = uuid.uuid4().hex
+
+        row = {
+            "id": user_id,
+            "username": username,
+            "email": email,
+            "full_name": (full_name or "").strip(),
+            "password_hash": generate_password_hash(password),
+            "role": role,
+            "created_at": _now(),
+            "last_login_at": None,
+            "verified": False,
+        }
+
+        transaction.set(
+            _user_ref(user_id),
+            {
+                key: value
+                for key, value in row.items()
+                if key != "id"
+            },
         )
+        return row
 
-    user_id = uuid.uuid4().hex
-
-    row = {
-        "id": user_id,
-        "username": username,
-        "email": email,
-        "full_name": (full_name or "").strip(),
-        "password_hash": generate_password_hash(password),
-        "role": role,
-        "created_at": _now(),
-        "last_login_at": None,
-        "verified": False,
-    }
-
-    _user_ref(user_id).set({
-        key: value
-        for key, value in row.items()
-        if key != "id"
-    })
-
-    return row
+    try:
+        return _create_in_transaction(client.transaction())
+    except DBError:
+        raise
+    except Exception as exc:
+        raise DBError("User registration failed.") from exc
 
 
 def verify_login(
@@ -347,10 +362,12 @@ def save_otp(
         _now() + timedelta(minutes=expiry_minutes)
     )
 
-    _user_ref(user_id).update({
+    # set(..., merge=True) creates the document if missing instead of
+    # raising like .update() does when the user document doesn't exist.
+    _user_ref(user_id).set({
         "otp_code": otp_code,
-        "otp_expires_at": expiry_time
-    })
+        "otp_expires_at": expiry_time,
+    }, merge=True)
 
 
 def verify_otp(user_id: str, otp_code: str) -> bool:
@@ -1023,36 +1040,3 @@ def change_user_password(
         "password_hash": generate_password_hash(new_password),
         "password_changed_at": _now()
     })
-
-
-## ==========================================================
-# getting profile photo url for user
-## ========================================================
-def get_profile_photo_url(cloud_path: str) -> str:
-    """Generate a signed URL for a private Supabase profile photo."""
-
-    if not cloud_path:
-        return ""
-
-    try:
-        result = (
-            _storage()
-            .storage
-            .from_(_bucket())
-            .create_signed_url(
-                cloud_path,
-                3600
-            )
-        )
-
-        return (
-            result.get("signedURL")
-            or result.get("signedUrl")
-            or ""
-        )
-
-    except Exception:
-        current_app.logger.exception(
-            "Failed to generate profile photo URL"
-        )
-        return ""
