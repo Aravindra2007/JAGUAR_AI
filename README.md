@@ -1,16 +1,19 @@
 
-# 🐆 JAGUAR AI - Intelligent Local OS Assistant
+# 🐆 JAGUAR AI — Voice-Driven Desktop Assistant
 
 <div align="center">
 
-[![Python](https://img.shields.io/badge/Python-3.12%2B-blue?style=for-the-badge&logo=python)](https://www.python.org/)
-[![License](https://img.shields.io/badge/License-MIT-green?style=for-the-badge)](LICENSE)
-[![Status](https://img.shields.io/badge/Status-Active-brightgreen?style=for-the-badge)
-[![Platform](https://img.shields.io/badge/Platform-Windows-0078d4?style=for-the-badge)
+[![Python](https://img.shields.io/badge/Python-3.11%2B-blue?style=for-the-badge&logo=python)](https://www.python.org/)
+[![License](https://img.shields.io/badge/License-Apache%202.0-green?style=for-the-badge)](LICENSE)
+[![Platform](https://img.shields.io/badge/Desktop-Windows-0078d4?style=for-the-badge)](#-requirements)
+[![Backend](https://img.shields.io/badge/Backend-Flask%20%2B%20FastAPI-black?style=for-the-badge)](#-architecture)
 
-A sophisticated, voice-activated local agent that bridges Large Language Models (LLMs) with direct operating system control. Built entirely in Python with extensible architecture for seamless AI-driven desktop automation.
+A voice + text personal assistant that connects large language models to your desktop.
+Talk to it, chat with it in the browser, or call it from a mobile app — and it can plan
+multi-step tasks, open apps and sites, work with files in a workspace, and control the
+keyboard and mouse, **always asking for your approval before it changes anything.**
 
-[Features](#-features) • [Installation](#-installation--setup) • [Quick Start](#-quick-start) • [Architecture](#-system-architecture) • [Contributing](#-contributing)
+[Features](#-features) • [Quick start](#-quick-start) • [Configuration](#%EF%B8%8F-configuration) • [Architecture](#-architecture) • [Deployment](#-deployment) • [Security](#-security-model)
 
 </div>
 
@@ -18,432 +21,296 @@ A sophisticated, voice-activated local agent that bridges Large Language Models 
 
 ## 📋 Table of Contents
 
-- [Overview](#-overview)
-- [Key Features](#-features)
-- [Technical Stack](#-technical-stack)
-- [System Architecture](#-system-architecture)
-- [Installation & Setup](#-installation--setup)
-- [Configuration](#-configuration)
+- [Features](#-features)
+- [Tech stack](#%EF%B8%8F-tech-stack)
+- [Requirements](#-requirements)
+- [Quick start](#-quick-start)
+- [Configuration](#%EF%B8%8F-configuration)
 - [Usage](#-usage)
-- [Project Structure](#-project-structure)
-- [Security](#-security)
+- [Architecture](#-architecture)
+- [HTTP APIs](#-http-apis)
+- [Project structure](#-project-structure)
+- [Security model](#-security-model)
 - [Deployment](#-deployment)
+- [Testing](#-testing)
 - [Troubleshooting](#-troubleshooting)
 - [Contributing](#-contributing)
 - [License](#-license)
 
 ---
 
-## 🎯 Overview
-
-**JAGUAR AI** is an advanced, modular personal desktop assistant that combines cutting-edge AI technologies with intelligent system automation. Unlike cloud-based chatbots, JAGUAR operates as a **local-first agent** with the ability to:
-
-- **Listen actively** via voice (STT - Speech-to-Text)
-- **Think intelligently** using multiple LLM backends
-- **Act deliberately** on your desktop with user confirmation
-- **Speak naturally** via Text-to-Speech (TTS)
-- **Remember contextually** by maintaining conversation history
-
-Whether you prefer **cloud-based AI (OpenAI, Claude, Gemini)** or **privacy-first local models (Ollama)**, JAGUAR adapts to your needs.
-
----
-
 ## ✨ Features
 
-### Core Capabilities
+**🎤 Voice and chat**
+- Wake words: *"Hey Jaguar"*, *"Hi Jaguar"*, *"Hello Jaguar"*, *"Okay Jaguar"*, or just *"Jaguar"*
+- Speech recognition via Google Speech Recognition; replies spoken with pyttsx3 / gTTS
+- Languages: **English, Hindi, Telugu, Tamil, Kannada**
+- A real **Stop** button that interrupts speech mid-sentence
+- ChatGPT-style web chat with a live status HUD, plus an optional always-on-top desktop overlay
 
-🎤 **Voice-First Interface**
-- Real-time speech recognition with automatic activation
-- Natural language understanding via multiple LLM providers
-- Contextual awareness with conversation history
-- Fallback to text-based input when audio is unavailable
+**🧠 Multiple LLM providers** — choose per user from the web UI
+| Provider | Default model |
+|---|---|
+| Gemini (default) | `gemini-3.5-flash-lite` |
+| OpenAI | `gpt-4o-mini` |
+| Claude (Anthropic) | `claude-sonnet-5` |
+| Ollama (local) | `llama3` |
 
-🤖 **Intelligent Task Execution**
-- Application launching and file management
-- System command execution with safety guardrails
-- Desktop automation via keyboard and mouse control
-- Real-time action confirmation to prevent accidental changes
+**🛠️ Desktop tools** (enabled with **Enable local tools** in the UI)
+- Open apps (Notepad, Calculator, Paint, VS Code, Chrome, File Explorer, Command Prompt)
+- Open allowlisted websites (Google, YouTube, Gmail, GitHub, Wikipedia, IRCTC, redBus, …)
+- List, read and write files and create/open folders — **inside the configured workspace only**
+- Run a small set of read-only shell commands (`whoami`, `date`, `ipconfig`, `systeminfo`, …)
+- Set reminders
+- Click (by on-screen text via Tesseract OCR, or by coordinates), type text, press keys and hotkeys
 
-📱 **Multi-Interface Support**
-- Voice command line interface
-- Web dashboard for remote control
-- Desktop overlay (status pill) showing agent state
-- Streamlit UI for advanced features
+**🧩 Planning and autonomy**
+- The LLM turns a request into a structured JSON plan (max 12 steps) with dependencies
+- Plans are validated (unknown tools, bad arguments, cycles), run in dependency order, and pause/resume around each approval
+- An observation engine independently verifies file, folder and reminder outcomes
+- An **autonomous mode** (`jaguar_core/`) for longer goals, with optional Playwright browser automation, runnable in the background with a pollable job ID
 
-🔄 **Background Intelligence**
-- Autonomous reminder service
-- Proactive task scheduling
-- Persistent state management
-- Asynchronous operation
+**👤 Accounts and memory**
+- Registration with email OTP verification, login, and a profile page (Firebase/Firestore)
+- Chat history and uploaded-file metadata in Firestore
+- User-scoped long-term memory, preferences and task results in Supabase (saved only when you approve)
+- Upload PDF, DOCX, TXT/MD/CSV/JSON or images (up to 20 MB) and ask questions about them
 
-🧠 **Flexible AI Backends**
-- **Cloud Models**: OpenAI (GPT-4o), Anthropic (Claude 3.5), Google (Gemini)
-- **Local Models**: Ollama (Llama 3, Mistral, etc.)
-- **Hybrid Support**: Seamlessly switch between providers
-- **Tool Use**: Agent-based tool calling with confirmation workflow
-
-📄 **Context Understanding**
-- Document analysis (PDF, DOCX, TXT)
-- Image recognition and processing
-- File content extraction and summarization
-- User workspace isolation
-
-🔐 **Enterprise-Grade Security**
-- Allowlist-based command execution
-- Workspace isolation (no system-wide file access)
-- Human-in-the-loop confirmation for all mutations
-- No credentials stored locally (environment-based config)
+**📱 Mobile-ready API** — a FastAPI service with Firebase ID-token auth for chat, voice, tasks, memory, preferences and TTS.
 
 ---
 
-## 🛠️ Technical Stack
+## 🛠️ Tech Stack
 
-### Backend & Core Infrastructure
-
-| Component | Technology | Purpose |
-|-----------|-----------|---------|
-| **Language** | Python 3.12+ | Primary development language |
-| **Web Framework** | Flask | REST API & Dashboard backend |
-| **UI Toolkit** | Tkinter | Desktop overlay & system integration |
-| **Streaming UI** | Streamlit | Advanced analytics & monitoring |
-| **Concurrency** | Threading | Async voice listening & reminders |
-
-### AI & Language Processing
-
-| Component | Technology | Purpose |
-|-----------|-----------|---------|
-| **LLM Providers** | Anthropic, OpenAI, Google, Ollama | Large Language Models |
-| **Speech Recognition** | SpeechRecognition + Google SR | Automatic Speech Recognition (ASR) |
-| **Text-to-Speech** | gTTS + pyttsx3 | Voice output generation |
-| **Agent Framework** | Custom Tool-Use Loop | Agentic reasoning & execution |
-
-### Operating System Integration
-
-| Component | Technology | Purpose |
-|-----------|-----------|---------|
-| **Desktop Automation** | PyAutoGUI | Keyboard/Mouse control |
-| **Shell Integration** | subprocess | Command execution |
-| **Web Navigation** | webbrowser | URL handling |
-| **File Operations** | os, shutil | File management |
-
-### Data & Persistence
-
-| Component | Technology | Purpose |
-|-----------|-----------|---------|
-| **Database** | Firebase / Firestore, Supabase | Chat history, authentication, uploads, and memory |
-| **Local Storage** | JSON | Reminders & configuration cache |
-| **State Management** | In-memory objects | Real-time conversation state |
+| Area | Technology |
+|---|---|
+| Language | Python 3.11+ |
+| Web GUI | Flask, Flask-Login, Jinja2 templates |
+| Mobile API | FastAPI, Uvicorn, Pydantic |
+| Alternative UIs | Streamlit, Tkinter overlay, PyQt6 control panel |
+| LLMs | `google-genai`, `openai`, `anthropic`, `ollama` |
+| Speech | SpeechRecognition (+ PyAudio), pyttsx3, gTTS, pygame, edge-tts, openai-whisper |
+| Automation | PyAutoGUI, pytesseract, Pillow, pyperclip, psutil, Playwright |
+| Files | PyPDF2, python-docx |
+| Data | Firebase Admin (Auth/Firestore), Supabase (memory + file storage) |
+| Serving | Gunicorn (Linux), Waitress (Windows), Docker, Fly.io, Procfile PaaS |
 
 ---
 
-## 🏗️ System Architecture
+## 📦 Requirements
 
-### High-Level Pipeline
-
-```
-┌─────────────────────────────────────────────────────────────────┐
-│                     JAGUAR AI PROCESSING LOOP                     │
-└─────────────────────────────────────────────────────────────────┘
-
-  🎤 Voice Input (Microphone)
-    ↓
-  🗣️ Speech-to-Text (ASR)
-    ↓
-  🔀 Command Router (Keyword + NLP)
-    ↓
-  🧠 LLM Reasoning & Structured Planning
-    ↓
-  🧩 Dependency-Aware Plan Executor
-    ↓
-  🛠️ Tool Executor (Validated Actions)
-    ↓
-  ⏳ User Confirmation Envelope
-    ↓
-  💻 OS Side-Effect Execution
-    ↓
-  🔊 Text-to-Speech Response (TTS)
-    ↓
-  📊 State Update & History Logging
-```
-
-### Component Breakdown
-
-#### 1. **Voice Listener** (`listener.py`)
-- Continuously monitors microphone input
-- Detects wake words or activation signals
-- Captures and buffers audio frames
-- Thread-based non-blocking operation
-
-#### 2. **Speech-to-Text** (`listener.py`, `languages.py`)
-- Converts audio to text using Google SR API
-- Supports multiple languages
-- Implements retry logic for robustness
-- Handles audio preprocessing
-
-#### 3. **Command Router** (`router.py`, `agents.py`)
-- Hybrid keyword + LLM-based routing
-- Identifies command intent
-- Routes to specialized handlers
-- Maintains conversation context
-
-#### 4. **LLM Client** (`llm_client.py`)
-- Abstraction layer for multiple AI providers
-- Handles authentication & API calls
-- Implements retry & caching strategies
-- Supports tool-use/function-calling
-
-#### 5. **Tool Executor** (`tool_executor.py`, `tools.py`)
-- Executes planned actions safely
-- Implements confirmation before mutations
-- Captures output and errors
-- Maintains audit trail
-
-#### 6. **Task Planner** (`planner.py`, `plan_executor.py`, `task_state.py`)
-- Uses the configured LLM provider to produce a structured JSON plan
-- Validates tool arguments, dependencies, cycles, and a 12-step limit
-- Runs ready steps, blocks dependents after failures, and continues independent steps
-- Pauses and resumes plans across per-action confirmation prompts
-- Preserves task IDs, completed steps, and observations while awaiting approval
-- Reviews execution results and can request one bounded follow-up plan
-
-#### 7. **Observation Engine** (`observer.py`)
-- Independently checks supported file, folder, and reminder outcomes
-- Reports unsupported or unverifiable outcomes without claiming success
-- Classifies failures to prevent unsafe retries and permission bypasses
-
-#### 8. **Cloud Memory and Persistence**
-- Supabase stores user-scoped memories, preferences, and task outcomes
-- Firebase/Firestore stores accounts, chat history, uploaded-file metadata, and reminders
-- Memory is retrieved per signed-in user and is not extracted from every chat automatically
-- Memory list, edit, delete, and explicitly approved save operations are available through the authenticated APIs
-- Browser automation uses an ephemeral profile; uploaded files are processed temporarily and retained in cloud storage
-
-When local tools are enabled, actionable requests are planned through this
-provider-independent path. File and folder operations stay inside the configured
-workspace; creating files, creating folders, and opening folders require approval.
-The initial and follow-up plans share a 12-step task limit. Pending approval
-tokens expire after five minutes. Pending task continuation is kept in memory;
-verification is limited to the checks supported by the observation engine.
-
-Desktop control is also available when **Enable local tools** is on. For example,
-send `click the Search button`, `type Hello Jaguar`, or `press ctrl+f`; Jaguar
-asks for approval before each click or keystroke. Text-based clicks use local
-Tesseract OCR to find a unique visible label; if OCR is unavailable or the label
-is ambiguous, the click is refused. You can also ask to click screen coordinates.
-Install the Tesseract OCR engine on Windows for text-based clicking; PyAutoGUI,
-Pillow, and pytesseract are included in the Python requirements.
-
-Supabase setup requires applying
-[`202611110001_cloud_memory.sql`](./supabase/migrations/202611110001_cloud_memory.sql)
-to the project database and configuring `SUPABASE_URL` and
-`SUPABASE_SECRET_KEY` server-side. The mobile API requires a verified Firebase
-ID token in the `Authorization: Bearer <token>` header for account data routes;
-the token email must match an existing Jaguar account.
-
-#### 9. **Confirmation System** (`confirmations.py`)
-- Prompts user for approval on risky operations
-- Voice-based yes/no confirmation
-- Retries unclear voice responses; silence does not count as a denial
-- Visual feedback via overlay
-- Timeout handling for safety
-
-#### 10. **Text-to-Speech** (`speaker.py`)
-- Converts text responses to speech
-- Supports multiple TTS engines
-- Implements audio streaming
-- Thread-safe audio output
-
-#### 11. **Reminder Manager** (`reminder_manager.py`)
-- Background task scheduler
-- Proactive alert generation
-- Time-based trigger evaluation
-- Persistent state across sessions
-
-#### 12. **Desktop Overlay** (`overlay.py`, `control_gui.py`)
-- Real-time status visualization
-- State indicators (Idle, Listening, Processing)
-- Quick control buttons
-- Always-on-top window management
-
-#### 13. **State Manager** (`state.py`, `db.py`)
-- Maintains conversation history
-- Stores user preferences
-- Manages session data
-- Database synchronization
+- **Python 3.11+**
+- **Windows** for the full desktop experience (app launching, shell tools and desktop control target Windows). The web/API backend also runs on Linux (Docker, VPS, PaaS).
+- A microphone and speakers for voice mode
+- A **Firebase** project (service-account credentials) — required for accounts and history
+- A **Supabase** project — for memory, preferences and file uploads
+- An API key for at least one LLM provider, or a local [Ollama](https://ollama.com) install
+- Optional: [Tesseract OCR](https://github.com/UB-Mannheim/tesseract/wiki) for clicking by on-screen text and reading images
+- Optional: an SMTP account (e.g. Gmail app password) to send verification OTP emails
 
 ---
 
-## 📦 Installation & Setup
-
-### Prerequisites
-
-- **Python 3.12+** (Download from [python.org](https://www.python.org/))
-- **Windows OS** (Primary support; Linux/macOS support in progress)
-- **Microphone** for voice input
-- **Speaker** for audio output
-- **8GB RAM** minimum (16GB+ recommended)
-
-### Step 1: Clone Repository
+## 🚀 Quick Start
 
 ```bash
+# 1. Clone
 git clone https://github.com/Aravindra2007/JAGUAR_AI.git
 cd JAGUAR_AI
-```
 
-### Step 2: Create Virtual Environment
-
-```bash
-# Windows
+# 2. Virtual environment
 python -m venv venv
-venv\Scripts\activate
+venv\Scripts\activate          # Windows
+# source venv/bin/activate     # Linux/macOS
 
-# Linux/macOS
-python3 -m venv venv
-source venv/bin/activate
-```
-
-### Step 3: Install Dependencies
-
-```bash
+# 3. Dependencies
 pip install --upgrade pip
 pip install -r requirements.txt
+playwright install chromium    # optional: browser automation
+
+# 4. Configuration
+copy .env.example .env         # Windows  (cp on Linux/macOS)
+# then edit .env — see Configuration below
+
+# 5. Database: apply the Supabase migration (once)
+#    supabase/migrations/202611110001_cloud_memory.sql
+
+# 6. Run
+python main.py
 ```
 
-### Step 4: Environment Configuration
+`main.py` starts the reminder service and the Flask server (which also starts the voice
+listener) and opens **http://127.0.0.1:5000**. Create an account, verify the emailed OTP,
+sign in, then choose your LLM provider in the settings panel.
 
-Create a `.env` file in the project root:
-
-```env
-# Flask Configuration
-JAGUAR_SECRET_KEY=your-secure-random-key-here
-JAGUAR_ENV=production
-
-# LLM Provider Keys
-ANTHROPIC_API_KEY=sk-ant-xxxxx
-OPENAI_API_KEY=sk-xxxx
-GOOGLE_API_KEY=xxxxx
-OLLAMA_BASE_URL=http://localhost:11434  # If using local Ollama
-
-# Firebase Configuration
-FIREBASE_CREDENTIALS_PATH=path/to/serviceAccountKey.json
-# For Docker Compose, use FIREBASE_CREDENTIALS_JSON instead, or mount the credentials file.
-
-# Voice Settings
-DEFAULT_LANGUAGE=en-US
-TTS_ENGINE=gtts  # Options: gtts, pyttsx3, azure
-
-# Security
-WORKSPACE_PATH=./workspace
-MAX_FILE_SIZE=52428800  # 50MB in bytes
-ALLOWED_COMMANDS=dir,ipconfig,tasklist,systeminfo
-```
-
-### Step 5: Verify Installation
-
-```bash
-python -c "import jaguar_core; print('Installation successful!')"
-```
+> **Windows tip:** if `pip install PyAudio` fails, install a prebuilt wheel (e.g. `pip install pipwin && pipwin install pyaudio`). The listener still loads without it, but voice input needs it.
 
 ---
 
 ## ⚙️ Configuration
 
-### LLM Provider Selection
+Configuration is read from `.env` (loaded automatically by `python-dotenv`).
 
-Edit the active provider in your code or environment:
+### Core
 
-```python
-# Use Anthropic Claude
-os.environ["LLM_PROVIDER"] = "anthropic"
+| Variable | Required | Description |
+|---|---|---|
+| `JAGUAR_SECRET_KEY` | In production | Flask session key. Generate with `python -c "import secrets; print(secrets.token_hex(32))"`. A random key is used in development if unset. |
+| `JAGUAR_ENV` | No | Set to `production` in deployments (makes the secret key mandatory). |
 
-# Use OpenAI GPT
-os.environ["LLM_PROVIDER"] = "openai"
+### Firebase (accounts, history, OTP)
 
-# Use Local Ollama (Privacy-first)
-os.environ["LLM_PROVIDER"] = "ollama"
-os.environ["OLLAMA_BASE_URL"] = "http://localhost:11434"
-os.environ["OLLAMA_MODEL"] = "llama2"
+| Variable | Description |
+|---|---|
+| `FIREBASE_PROJECT_ID` | Firebase project ID |
+| `FIREBASE_CREDENTIALS_PATH` | Path to a service-account JSON file (local) |
+| `FIREBASE_CREDENTIALS_JSON` | Service-account JSON as a string (Docker / PaaS) |
+
+Deploy the Firestore composite indexes once (history falls back to in-memory until they are built):
+
+```bash
+firebase deploy --only firestore:indexes --project <your-project-id>
 ```
 
-### Voice & Language Settings
+### Supabase (memory and uploads — server-side only)
 
-```python
-# Supported languages
-LANGUAGE_CODES = {
-    "en-US": "English (US)",
-    "en-GB": "English (UK)",
-    "es-ES": "Spanish",
-    "fr-FR": "French",
-    # ... more languages
-}
+| Variable | Description |
+|---|---|
+| `SUPABASE_URL` | `https://<project>.supabase.co` |
+| `SUPABASE_SECRET_KEY` | Server-side secret key — never expose to clients |
+| `SUPABASE_BUCKET` | Storage bucket for uploads (default in example: `Jaguar_Ai_Uploads`) |
 
-# Configure in .env
-DEFAULT_LANGUAGE=es-ES
-```
+### LLM
 
-### Security Allowlist
+Provider, model and API key are set **per user in the web UI** (settings panel →
+`/set-llm-config`). You can also set a server default for Gemini:
 
-Modify `os_bridge.py` to customize allowed shell commands:
+| Variable | Description |
+|---|---|
+| `LLM_PROVIDER` | `Gemini` (default), `OpenAI`, `Claude (Anthropic)`, or `Ollama (local)` |
+| `GEMINI_API_KEY` | Default Gemini key |
+| `GEMINI_MODEL` | Default Gemini model (`gemini-3.5-flash-lite`) |
 
-```python
-ALLOWED_COMMANDS = {
-    "file_operations": ["dir", "copy", "move", "delete"],
-    "system_info": ["ipconfig", "tasklist", "systeminfo"],
-    "network": ["ping", "ipconfig"],
-}
-```
+Ollama is expected at `http://localhost:11434` (`OLLAMA_HOST` in Docker Compose).
 
-### Workspace Isolation
+### Email (OTP verification)
 
-```python
-# All file operations restricted to:
-WORKSPACE_PATH = "./workspace"
+| Variable | Default |
+|---|---|
+| `MAIL_USERNAME` / `MAIL_PASSWORD` | — (required to send OTPs) |
+| `MAIL_SERVER` | `smtp.gmail.com` |
+| `MAIL_PORT` | `587` |
 
-# This prevents accidental system-wide changes
-```
+### Advanced
+
+| Variable | Description |
+|---|---|
+| `JAGUAR_CORS_ORIGINS` | Comma-separated origins allowed to call the mobile API |
+| `JAGUAR_MOUNT_MOBILE_API` | `1` to mount the FastAPI app at `/mobile` inside the Flask WSGI app |
+| `JAGUAR_TRUSTED_ACTIONS` | Comma-separated `surface:action` pairs that skip the approval prompt — use with care |
 
 ---
 
-## 🚀 Usage
+## 💬 Usage
 
-### Quick Start - Command Line
+### Ways to run
 
-```bash
-# Start the agent (voice mode)
-python main.py
+| Command | What it starts |
+|---|---|
+| `python main.py` | Flask GUI + voice listener + reminders, opens the browser |
+| `python app.py` | Flask GUI (with voice listener) only |
+| `streamlit run streamlit_app.py` | Alternative Streamlit UI |
+| `uvicorn api.mobile_api:app --reload` | Mobile API only (Swagger at `/docs`) |
+| `deploy\start.bat` | Production-like local run (Waitress + Uvicorn) |
 
-# The agent will:
-# 1. Listen for voice input
-# 2. Process your command
-# 3. Request confirmation if needed
-# 4. Execute and respond with voice feedback
+### Example requests
+
+| Say or type | What happens |
+|---|---|
+| "Hey Jaguar, open notepad" | Asks for approval, then launches Notepad |
+| "Open YouTube" | Opens the allowlisted site after approval |
+| "Create a folder called notes and write my todo list in it" | Plans two steps, asks before each, verifies the result |
+| "What's in report.txt?" | Reads the file from your workspace |
+| "Remind me at 5 PM to call mom" | Schedules a reminder |
+| "Click the Search button" | Finds the label on screen with OCR and clicks it after approval |
+| "Type Hello Jaguar" / "Press ctrl+f" | Keyboard control, with approval |
+| *(upload a PDF)* "Summarize this" | Answers using the extracted text |
+
+Approve or deny with the on-screen buttons, or say *yes* / *no*. Unclear voice answers are
+re-asked; silence is not treated as a denial. Pending approvals expire after five minutes.
+
+---
+
+## 🏗️ Architecture
+
+```
+ 🎤 Microphone ─▶ listener.py (wake word + STT) ─┐
+ 💬 Web chat  ─▶ app.py  /command ───────────────┼─▶ router.py
+ 📱 Mobile    ─▶ api/mobile_api.py  /chat ───────┘      │
+                                                         ├─ keyword commands (commands.py)
+                                                         ├─ specialist agents + LLM (agents.py, llm_client.py)
+                                                         └─ local tools enabled?
+                                                                 │
+                                       planner.py  ──▶  JSON plan (≤ 12 steps)
+                                                                 │
+                                   plan_executor.py  (validate deps, run in order)
+                                                                 │
+                                   tool_executor.py + tools.py  (allowlists, workspace jail)
+                                                                 │
+                                   confirmations.py / action_authorization.py  ⏳ approve?
+                                                                 │
+                                          OS side effect  ──▶  observer.py (verify)
+                                                                 │
+                       speaker.py (TTS)  ·  db.py (Firestore)  ·  jaguar_core/memory.py (Supabase)
 ```
 
-### Web Dashboard
+| Module | Responsibility |
+|---|---|
+| `listener.py`, `wakeword.py`, `languages.py` | Microphone loop, wake-word detection, language codes |
+| `router.py`, `commands.py`, `nlu.py`, `agents.py` | Intent routing: fast keyword commands, then LLM agents |
+| `llm_client.py` | One `ask()` interface over Gemini, OpenAI, Claude and Ollama (streaming + tool use) |
+| `planner.py`, `plan_executor.py`, `task_state.py` | Plan generation, validation, dependency-aware execution, pause/resume |
+| `tools.py`, `tool_executor.py` | Tool definitions, allowlists, workspace path checks, execution |
+| `action_authorization.py`, `confirmations.py` | Approval tokens and voice/UI confirmation |
+| `observer.py` | Post-action verification and failure classification |
+| `speaker.py` | Interruptible text-to-speech |
+| `reminder_manager.py` | Background reminder scheduler |
+| `auth.py`, `email_utils.py`, `db.py` | Accounts, OTP email, Firestore persistence |
+| `supabase_storage.py` | Uploaded-file storage |
+| `file_reader.py` | Text extraction from PDF / DOCX / text / images (OCR) |
+| `overlay.py`, `control_gui.py`, `os_bridge.py`, `os_tools.py` | Tkinter overlay and PyQt6 control panel |
+| `jaguar_core/` | Autonomous agent: planner, executor, personality, Supabase memory, browser/system automation |
+| `api/` | FastAPI mobile backend and its Flask bridge |
 
-```bash
-# Start Flask server
-python app.py
+---
 
-# Access dashboard at: http://localhost:5000
-```
+## 🔌 HTTP APIs
 
-### Streamlit Interface (Advanced)
+All routes except `/health` require login (Flask session) or a Firebase ID token (mobile API).
 
-```bash
-streamlit run streamlit_app.py
-```
+**Flask GUI (`app.py`, port 5000)**
 
-### Example Commands
+| Route | Purpose |
+|---|---|
+| `POST /command` | Send a text command |
+| `GET /status` | Listener status, current text, speaking flag |
+| `POST /start`, `POST /stop`, `POST /mute`, `POST /stop-speaking` | Voice controls |
+| `POST /confirm` | Approve / deny a pending action |
+| `GET/POST /llm-config`, `POST /set-llm-config` | Per-user LLM settings |
+| `GET /history`, `POST /clear` | Chat history |
+| `POST /upload` | Attach a file to the next question |
+| `GET/POST /language` | Speech language |
+| `POST /autonomous`, `GET /autonomous/<id>`, `POST /autonomous/<id>/confirm`, `GET /autonomous-jobs` | Autonomous jobs |
+| `GET/POST /personality` | Tone / style preferences |
+| `GET/POST /memory`, `PUT/DELETE /memory/<id>`, `POST /memory/recall`, `GET /memory/results` | Long-term memory |
+| `/login`, `/register`, `/verify`, `/logout`, `/profile` | Authentication (`auth.py`) |
+| `GET /health` | Liveness probe |
 
-| Command | Result |
-|---------|--------|
-| "Open Visual Studio Code" | Launches VS Code |
-| "What's the weather?" | Fetches and speaks weather |
-| "Create a reminder at 3 PM to call mom" | Schedules reminder |
-| "Search for Python tutorials" | Opens search in browser |
-| "What's in this PDF?" | Analyzes uploaded document |
-| "Set volume to 50%" | Controls system audio |
+**Mobile API (`api/mobile_api.py`, port 8000)** — send `Authorization: Bearer <Firebase ID token>`;
+the token's verified email must match an existing Jaguar account.
+
+`GET /health` · `POST /chat` · `POST /voice` · `POST /task` · `GET /task/{id}` · `POST /task/{id}/confirm` ·
+`GET /tasks` · `POST /memory/recall` · `POST /memory/remember` · `GET /memory` · `PUT/DELETE /memory/{id}` ·
+`GET/POST /preferences` · `POST /tts` — interactive docs at `/docs` and `/redoc`.
 
 ---
 
@@ -451,336 +318,123 @@ streamlit run streamlit_app.py
 
 ```
 JAGUAR_AI/
-├── jaguar_core/              # Core modules
-│   ├── __init__.py
-│   ├── state.py             # State management
-│   ├── db.py                # Database operations
-│   └── config.py            # Configuration loader
+├── main.py                 # Desktop entry point (Flask + voice + reminders + browser)
+├── app.py                  # Flask GUI and routes
+├── wsgi.py                 # Production WSGI entry (optionally mounts /mobile)
+├── streamlit_app.py        # Alternative Streamlit UI
+├── auth.py · db.py · email_utils.py · supabase_storage.py
+├── router.py · commands.py · nlu.py · agents.py · llm_client.py
+├── planner.py · plan_executor.py · task_state.py · observer.py
+├── tools.py · tool_executor.py · action_authorization.py · confirmations.py
+├── listener.py · wakeword.py · speaker.py · languages.py · reminder_manager.py
+├── file_reader.py · state.py
+├── overlay.py · control_gui.py · os_bridge.py · os_tools.py
 │
-├── jaguar_ai/               # AI & NLP modules
-│   ├── llm_client.py        # LLM provider abstraction
-│   ├── agents.py            # Agent logic
-│   └── tools.py             # Available tools
-│
-├── listener.py              # Speech recognition
-├── speaker.py               # Text-to-speech
-├── router.py                # Command routing
-├── tool_executor.py         # Tool execution engine
-├── planner.py               # Provider-independent JSON plan generation
-├── plan_executor.py         # Dependency validation and plan execution
-├── task_state.py            # Pending plan continuation state
-├── observer.py              # Outcome verification and failure classification
-├── confirmations.py         # User confirmation logic
-├── reminder_manager.py      # Background reminders
-├── overlay.py               # Desktop overlay UI
-├── control_gui.py           # GUI components
-├── os_bridge.py             # OS automation layer
-├── os_tools.py              # System utilities
-├── file_reader.py           # File parsing
-├── languages.py             # Language support
-│
-├── main.py                  # CLI entry point
-├── app.py                   # Flask web server
-├── streamlit_app.py         # Streamlit dashboard
-├── wsgi.py                  # WSGI configuration
-├── auth.py                  # Authentication
-├── commands.py              # Command definitions
-│
-├── api/                     # REST API endpoints
-├── static/                  # Web assets (CSS, JS, images)
-├── templates/               # HTML templates
-├── deploy/                  # Deployment configs
-│
-├── Dockerfile               # Docker containerization
-├── docker-compose.yml       # Multi-container setup
-├── requirements.txt         # Python dependencies
-├── .env.example            # Environment template
-└── README.md               # This file
+├── jaguar_core/            # Autonomous agent (v2)
+│   ├── autonomous.py · planner.py · executor.py · memory.py · personality.py
+│   └── automation/         # browser.py (Playwright) · system.py (PyAutoGUI) · public_proxy.py
+├── jaguar_ai/AGENT.md      # Notes on the v2 autonomous agent
+├── api/                    # mobile_api.py (FastAPI) · router_bridge.py
+├── templates/              # login, register, verify, profile, index (chat UI)
+├── static/                 # Images and icons
+├── supabase/migrations/    # SQL for memory / preferences tables
+├── tests/                  # unittest suite
+├── deploy/                 # start.sh/.bat, gunicorn, nginx, systemd, deployment guide
+├── Dockerfile · docker-compose.yml · fly.toml · Procfile
+├── firebase.json · firestore.indexes.json
+├── requirements.txt · .env.example
+└── SETUP_NEW_FEATURES.md   # Changelog of the login / upload / UI build
 ```
 
 ---
 
-## 🔐 Security
+## 🔐 Security Model
 
-### Core Principles
+- **Human in the loop:** every mutating action (launching apps, opening sites, writing files, creating/opening folders, shell commands, clicks and keystrokes) needs explicit approval. Approval tokens are single-use and expire after five minutes.
+- **Workspace jail:** file tools resolve paths inside the configured workspace and reject anything that escapes it.
+- **Allowlists:** only listed apps and websites can be opened; shell commands are limited to `whoami`, `date`, `time`, `tasklist`, `systeminfo`, `where`, `hostname`, `ipconfig`, `echo`, and shell metacharacters (`& | ; > < $ …`) are rejected.
+- **Safe desktop control:** OCR clicks are refused when the label is missing or ambiguous; typed text and key names are length- and allowlist-limited.
+- **Verified outcomes:** the observer reports unverifiable results instead of claiming success, and classifies failures so permission errors are not retried.
+- **Accounts:** hashed passwords, rate-limited OTP resends, per-user isolation of LLM settings, memory and confirmations.
+- **Secrets:** keep `.env` and service-account files out of git; the Supabase secret key is server-side only.
 
-1. **Zero Trust Execution**: No action executes without explicit user confirmation
-2. **Sandboxed Operations**: All file I/O restricted to workspace directory
-3. **Allowlist-Based Commands**: Only pre-approved shell commands permitted
-4. **No Local Credential Storage**: API keys via environment variables only
-5. **Audit Trail**: All actions logged with timestamps
-
-### Implementation Details
-
-#### Confirmation Envelope Pattern
-
-```python
-# Example: File deletion requires approval
-action = {
-    "type": "delete_file",
-    "path": "./workspace/document.txt",
-    "description": "Delete document.txt from workspace"
-}
-
-# Prompt user
-if user_confirms(action):
-    execute_action(action)
-else:
-    cancel_action(action)
-```
-
-#### Command Allowlist
-
-```python
-SAFE_COMMANDS = [
-    "dir",          # List directory
-    "ipconfig",     # Network info
-    "tasklist",     # Running processes
-    "systeminfo"    # System details
-]
-
-# Dangerous commands blocked
-BLOCKED_PATTERNS = [
-    "rm -rf /",     # Recursive deletion
-    "format C:",    # Disk formatting
-    "del *.* /s"    # Mass deletion
-]
-```
+Please report vulnerabilities privately to the maintainer rather than in a public issue.
 
 ---
 
 ## 🐳 Deployment
 
-### Docker Container
+See **[deploy/README.md](deploy/README.md)** for full details.
 
 ```bash
-# Build image
-docker build -t jaguar-ai .
-
-# Run container
-docker run -it \
-  -e ANTHROPIC_API_KEY=sk-ant-xxxxx \
-  -e OPENAI_API_KEY=sk-xxxx \
-  -v $(pwd)/workspace:/app/workspace \
-  jaguar-ai
+# Docker Compose — Flask GUI on :5000, mobile API on :8000
+export JAGUAR_SECRET_KEY=$(python -c "import secrets; print(secrets.token_hex(32))")
+docker compose up --build
 ```
 
-### Docker Compose
+- **Docker image** runs both services via `deploy/start.sh` (Gunicorn + Uvicorn) and includes Tesseract, ffmpeg and Chromium. Build with `--build-arg PLAYWRIGHT_BROWSERS=0` to slim it down.
+- **Fly.io:** `fly launch --copy-config && fly deploy` (uses `fly.toml`, health check on `/health`).
+- **Railway / Heroku-style PaaS:** the `Procfile` runs `gunicorn wsgi:app`; set `JAGUAR_MOUNT_MOBILE_API=1` to serve the mobile API at `/mobile` on the same port.
+- **VPS:** `deploy/systemd.service`, `deploy/nginx.conf` and `deploy/gunicorn.conf.py`.
+
+> Run the Flask service with **one worker**: the voice listener, pending confirmations and task state are kept in process memory.
+> Desktop-control and voice features need a real desktop session; on a server they are unavailable and the app works as a chat/API backend.
+
+---
+
+## 🧪 Testing
+
+The suite in `tests/` uses `unittest` and mocks external services:
 
 ```bash
-docker-compose up -d
+pip install -r requirements.txt
+python -m unittest discover -s tests -v
+# or: pip install pytest && pytest tests
 ```
 
-Includes:
-- Jaguar AI service
-- Firebase/Firestore and Supabase integrations (configure credentials separately)
-
-### Cloud Deployment
-
-#### Firestore Indexes
-
-The chat history and uploaded-file queries use a user filter with a creation-time sort. Deploy the required composite indexes from this repository before using those queries:
-
-```bash
-firebase deploy --only firestore:indexes --project jaguarai-def91
-```
-
-Firestore may take a few minutes to build the indexes after deployment. The history endpoint falls back to in-memory history until its index is ready.
-
-#### Fly.io (Recommended)
-
-```bash
-flyctl deploy
-# Uses fly.toml configuration
-```
-
-#### Heroku
-
-```bash
-# Uses Procfile configuration
-git push heroku main
-```
+It covers plan validation and execution, confirmation isolation, autonomous authorization, desktop-control safety, browser SSRF protection, OTP and registration security, mobile auth, cloud memory and uploads, and the LLM client.
 
 ---
 
 ## 🐛 Troubleshooting
 
-### Common Issues
-
-#### 1. Microphone Not Detected
-
-```bash
-# Check available audio devices
-python -c "import speech_recognition as sr; print(sr.Microphone.list_microphone_indexes())"
-
-# Set specific microphone in .env
-MIC_DEVICE_INDEX=0
-```
-
-#### 2. API Authentication Failed
-
-```bash
-# Verify API keys
-python -c "import os; print(os.getenv('ANTHROPIC_API_KEY'))"
-
-# Check .env file exists and is properly formatted
-```
-
-#### 3. Slow Response Times
-
-- **Solution 1**: Use local Ollama model for faster inference
-- **Solution 2**: Reduce conversation history length
-- **Solution 3**: Upgrade to higher-tier API plan
-
-#### 4. Desktop Overlay Not Appearing
-
-```bash
-# Ensure tkinter is installed
-python -m tkinter  # Should open a window
-
-# Restart Jaguar with overlay enabled
-ENABLE_OVERLAY=true python main.py
-```
+| Problem | Fix |
+|---|---|
+| Microphone not detected | `python -c "import speech_recognition as sr; print(sr.Microphone.list_microphone_names())"`, and check PyAudio is installed |
+| `JAGUAR_SECRET_KEY must be configured in production` | Set `JAGUAR_SECRET_KEY`, or unset `JAGUAR_ENV` for local development |
+| "Firebase" errors on startup | Check `FIREBASE_PROJECT_ID` and `FIREBASE_CREDENTIALS_PATH` / `FIREBASE_CREDENTIALS_JSON` |
+| No OTP email | Set `MAIL_USERNAME` / `MAIL_PASSWORD` (Gmail needs an app password) |
+| LLM replies fail | Re-enter the provider and API key in the settings panel; for Ollama make sure `ollama serve` is running and the model is pulled |
+| Text-based click refused | Install Tesseract OCR and make sure the label is visible and unique |
+| History is empty right after deploy | Firestore indexes are still building; wait a few minutes |
+| Overlay doesn't appear | Check Tkinter: `python -m tkinter` |
 
 ---
 
 ## 🤝 Contributing
 
-We welcome contributions! Here's how to help:
+1. Fork the repo and create a branch: `git checkout -b feature/my-feature`
+2. Make your change and add tests under `tests/`
+3. Run the test suite
+4. Open a pull request describing what changed and why
 
-### Development Setup
-
-```bash
-git clone https://github.com/Aravindra2007/JAGUAR_AI.git
-cd JAGUAR_AI
-git checkout -b feature/your-feature-name
-pip install -r requirements-dev.txt
-```
-
-### Contribution Workflow
-
-1. **Fork** the repository
-2. **Create** a feature branch (`git checkout -b feature/amazing-feature`)
-3. **Make** your changes
-4. **Test** thoroughly (`pytest tests/`)
-5. **Commit** with clear messages (`git commit -m 'Add amazing feature'`)
-6. **Push** to branch (`git push origin feature/amazing-feature`)
-7. **Open** a Pull Request
-
-### Guidelines
-
-- Follow [PEP 8](https://www.python.org/dev/peps/pep-0008/) style guide
-- Add docstrings to all functions
-- Include unit tests for new features
-- Update README if adding new capabilities
-- Keep commits atomic and logical
-
-### Areas for Contribution
-
-- [ ] Linux/macOS support
-- [ ] Additional LLM providers
-- [ ] Enhanced voice recognition
-- [ ] Mobile app integration
-- [ ] Web UI improvements
-- [ ] Documentation & tutorials
-- [ ] Plugin ecosystem
-
----
-
-## 📊 Performance Metrics
-
-| Metric | Value |
-|--------|-------|
-| Voice Recognition Latency | 2-3 seconds (depends on audio length) |
-| LLM Response Time | 1-10 seconds (varies by provider) |
-| Confirmation Response | <500ms (local execution) |
-| Memory Footprint | 200-400MB (baseline) |
-| CPU Usage (Idle) | <2% |
-| Database Query Time | <100ms (typical) |
+Good areas to help with: Linux/macOS desktop support, more languages, Whisper-based STT in the GUI, more tools, and UI polish.
 
 ---
 
 ## 📝 License
 
-This project is licensed under the **MIT License** - see the [LICENSE](LICENSE) file for details.
-
-**You are free to:**
-- ✅ Use commercially
-- ✅ Modify and distribute
-- ✅ Use privately
-- ✅ Include in your projects
-
-**Conditions:**
-- 📋 Include original license and copyright notice
-
----
+Licensed under the **Apache License 2.0** — see [LICENSE](LICENSE).
 
 ## 🙏 Acknowledgments
 
-- **Speech Recognition**: Google Speech-to-Text API
-- **TTS Providers**: Google Text-to-Speech, pyttsx3
-- **LLM Providers**: OpenAI, Anthropic, Google, Ollama
-- **Community**: All contributors and users
-
----
-
-## 📞 Support & Contact
-
-### Getting Help
-
-1. **Documentation**: Check [SETUP_NEW_FEATURES.md](SETUP_NEW_FEATURES.md)
-2. **Issues**: [GitHub Issues](https://github.com/Aravindra2007/JAGUAR_AI/issues)
-3. **Discussions**: [GitHub Discussions](https://github.com/Aravindra2007/JAGUAR_AI/discussions)
-4. **Email**: Contact via GitHub issues
-
-### Report Security Issues
-
-🔒 **Please report security vulnerabilities privately** by emailing maintainers rather than using public issue tracker.
-
----
-
-## 📈 Roadmap
-
-### Version 2.0 (Planned)
-
-- [ ] Full Linux & macOS support
-- [ ] Whisper API for improved STT
-- [ ] Web interface improvements
-- [ ] Plugin system for custom tools
-- [ ] Multi-user support
-- [ ] Advanced conversation memory (RAG)
-- [ ] Mobile companion app
-- [ ] Integration with smart home devices
-
-### Version 1.5 (Current)
-
-- ✅ Multi-LLM provider support
-- ✅ Voice-first interface
-- ✅ Desktop automation
-- ✅ Reminder system
-- ✅ Web dashboard
-- ✅ Docker support
-
----
-
-## ⭐ Show Your Support
-
-If JAGUAR AI helped you, please:
-
-- ⭐ **Star this repository** on GitHub
-- 📢 **Share** with your network
-- 🐛 **Report issues** or suggest improvements
-- 🤝 **Contribute** to the project
-- 💬 **Provide feedback** via discussions
-
----
+Google Speech Recognition and gTTS, pyttsx3, Tesseract OCR, Playwright, Firebase, Supabase,
+and the OpenAI, Anthropic, Google Gemini and Ollama teams.
 
 <div align="center">
 
-**Made with ❤️ by the JAGUAR AI Community**
+**Made with ❤️ by [Aravindra2007](https://github.com/Aravindra2007)**
 
-[![GitHub Stars](https://img.shields.io/github/stars/Aravindra2007/JAGUAR_AI?style=social)](https://github.com/Aravindra2007/JAGUAR_AI/stargazers)
-[![GitHub Forks](https://img.shields.io/github/forks/Aravindra2007/JAGUAR_AI?style=social)](https://github.com/Aravindra2007/JAGUAR_AI/network/members)
-[![GitHub Issues](https://img.shields.io/github/issues/Aravindra2007/JAGUAR_AI?style=social)](https://github.com/Aravindra2007/JAGUAR_AI/issues)
+⭐ If JAGUAR AI is useful to you, consider starring the repo!
 
 </div>
