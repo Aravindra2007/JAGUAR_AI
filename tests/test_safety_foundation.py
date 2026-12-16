@@ -82,24 +82,13 @@ class ToolExecutorSafetyTests(unittest.TestCase):
                 self.assertFalse(result["success"])
                 self.assertIn("not in allowlist", result["text"])
 
-    def test_allowlisted_shell_command_executes_without_confirmation(self):
-        with patch(
-            "tool_executor.run_confirmed",
-            return_value={
-                "success": True,
-                "text": "hostname ->\nworkstation",
-                "data": {"returncode": 0},
-            },
-        ) as run:
-            result = self.executor.execute(
-                "run_shell_command",
-                {"command": "hostname"},
-            )
-
-        self.assertEqual(result["kind"], "result")
-        self.assertTrue(result["success"])
-        self.assertIn("workstation", result["text"])
-        run.assert_called_once()
+    def test_allowlisted_shell_command_requires_confirmation(self):
+        result = self.executor.execute(
+            "run_shell_command",
+            {"command": "hostname"},
+        )
+        self.assertEqual(result["kind"], "confirmation")
+        self.assertIn("hostname", result["prompt"])
 
     def test_command_prompt_opens_without_confirmation(self):
         with (

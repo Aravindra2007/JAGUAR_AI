@@ -88,7 +88,8 @@ def _extract_image(source) -> str:
         )
 
     try:
-        text = pytesseract.image_to_string(Image.open(source))
+        with Image.open(source) as image:
+            text = pytesseract.image_to_string(image)
         text = text.strip()
         if not text:
             return "(No readable text found in this image via OCR.)"

@@ -53,8 +53,9 @@ def format_prompt(tool_name: str, tool_input: Dict[str, Any]) -> str:
         return f"Run shell command '{command}'?"
     if tool_name == "close_app":
         return "Send Alt+F4 to the active window?"
-    # Fallback for any future tool
-    return f"Run tool '{tool_name}' with arguments {tool_input}?"
+    # Fallback for any future tool - do not expose raw tool_input which
+    # may contain sensitive data (file paths, credentials, etc.).
+    return f"Run tool '{tool_name}'?"
 
 
 def confirmation_token(envelope: Dict[str, Any]) -> Optional[str]:

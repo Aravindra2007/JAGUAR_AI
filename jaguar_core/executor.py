@@ -319,7 +319,10 @@ class PlanExecutor:
             res = self.system.type_text(step.target or step.description)
             return StepReport(step.id, a, step.description, res.ok, res.message, data=res.data)
         if a == "wait":
-            secs = float((step.params or {}).get("seconds", 1))
+            try:
+                secs = float((step.params or {}).get("seconds", 1))
+            except (TypeError, ValueError):
+                secs = 1.0
             res = self.system.wait(secs)
             return StepReport(step.id, a, step.description, res.ok, res.message, data=res.data)
         if a == "screenshot":

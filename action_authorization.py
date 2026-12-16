@@ -115,7 +115,7 @@ def classify_action(surface: str, action: str, inputs: Dict[str, Any]) -> RiskLe
                 else RiskLevel.LOW
             )
         if action == "run_shell_command":
-            return RiskLevel.LOW
+            return RiskLevel.MEDIUM
         if action == "close_app":
             return RiskLevel.MEDIUM
         if action.startswith("desktop_"):

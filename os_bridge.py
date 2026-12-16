@@ -1,7 +1,9 @@
+import sys
 import threading
 import time
 from queue import Queue
 from os_tools import JaguarOSController
+from PyQt6.QtCore import QTimer
 from PyQt6.QtWidgets import QApplication
 
 class OSBridge:
@@ -73,6 +75,4 @@ def start_gui_with_bridge():
     sys.exit(app.exec())
 
 if __name__ == "__main__":
-    import sys
-    from PyQt6.QtCore import QTimer
     start_gui_with_bridge()

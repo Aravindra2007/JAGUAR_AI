@@ -566,7 +566,7 @@ def save_reminder(
     if not user_id:
         raise DBError("An authenticated user is required to save a reminder.")
     if fire_at.tzinfo is None:
-        fire_at = fire_at.astimezone()
+        fire_at = fire_at.replace(tzinfo=timezone.utc)
     fire_at = fire_at.astimezone(timezone.utc)
     reminder_id = uuid.uuid4().hex
     row = {

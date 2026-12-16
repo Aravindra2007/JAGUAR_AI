@@ -213,7 +213,11 @@ class VoiceListener(threading.Thread):
                             )
 
                             sr_code = languages.get_sr_code(state.get_language())
-                            command = self.recognizer.recognize_google(audio, language=sr_code).lower()
+                            recognized = self.recognizer.recognize_google(
+                                audio,
+                                language=sr_code,
+                            )
+                            command = (recognized or "").lower()
 
                             if self._restart_microphone.is_set() or not self.running:
                                 break

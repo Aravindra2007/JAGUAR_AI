@@ -4,13 +4,18 @@ from typing import Dict, Any
 class JaguarNLU:
     def __init__(self):
         # Load English NLP model
+        self.nlp = None
         try:
             self.nlp = spacy.load("en_core_web_sm")
         except OSError:
             # Fallback if model isn't loaded yet
             import os
             os.system("python -m spacy download en_core_web_sm")
-            self.nlp = spacy.load("en_core_web_sm")
+            try:
+                self.nlp = spacy.load("en_core_web_sm")
+            except OSError:
+                self.nlp = None  # NLU will degrade gracefully
+
 
         # Define our "Intent Map"
         # Mapping intents to keywords for classification
@@ -37,6 +42,8 @@ class JaguarNLU:
 
     def extract_slots(self, text: str) -> Dict[str, Any]:
         """Extract entities (dates, numbers, locations)."""
+        if self.nlp is None:
+            return {}
         doc = self.nlp(text)
         slots = {}
 
