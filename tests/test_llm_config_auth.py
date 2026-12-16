@@ -35,8 +35,8 @@ class LLMConfigAccessTests(unittest.TestCase):
             response = client.post(
                 "/set-llm-config",
                 json={
-                    "provider": "OpenAI",
-                    "model": "test-model",
+                    "provider": "Gemini",
+                    "model": "gemini-3.5-flash-lite",
                     "api_key": "user-secret",
                 },
             )
@@ -63,7 +63,8 @@ class LLMConfigAccessTests(unittest.TestCase):
             state.set_llm_config(api_key="process-wide-secret")
             state.set_llm_config(
                 user_id="isolated-user",
-                provider="OpenAI",
+                provider="Gemini",
+                model="gemini-3.5-flash-lite"
             )
 
             self.assertNotEqual(

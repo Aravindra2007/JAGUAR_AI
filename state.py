@@ -120,9 +120,9 @@ DEFAULT_SYSTEM_PROMPT = (
 
 _llm_config = {
     "enabled": True,
-    "provider": "OpenAI",          # "OpenAI", "Claude (Anthropic)", "Gemini", or "Ollama (local)"
+    "provider": "Gemini",          # "GEMINI", "Claude (Anthropic)", "Gemini", or "Ollama (local)"
     "api_key": "",
-    "model": "gpt-4o-mini",
+    "model": "gemini-3.5-flash-lite",
     "temperature": 0.7,
     "system_prompt": DEFAULT_SYSTEM_PROMPT,
     "ollama_host": "",

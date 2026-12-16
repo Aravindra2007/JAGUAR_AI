@@ -278,6 +278,7 @@ def ask_ollama(
 # MAIN ROUTER
 # ============================================================
 
+
 def ask(
     provider: Optional[str] = None,
     messages: Optional[List[Dict[str, str]]] = None,
@@ -289,32 +290,45 @@ def ask(
     ollama_host: str | None = None,
 ):
     """
-    Route a request to the selected LLM provider.
+    Route requests to the selected LLM provider.
+    Defaults to Gemini using credentials from .env.
     """
 
     if messages is None:
         raise LLMError("The messages argument is required.")
 
+    # Default provider
+    # provider = (provider or "Gemini").strip()
     provider = (provider or os.getenv("LLM_PROVIDER") or "Gemini").strip()
+
+    print(f"[LLM DEBUG] Selected provider: {provider}")
+    print(f"[LLM DEBUG] Gemini key loaded: {bool(os.getenv('GEMINI_API_KEY'))}")
 
     if provider == "Gemini":
         api_key = api_key or os.getenv("GEMINI_API_KEY", "")
-        model = model or os.getenv("GEMINI_MODEL", "gemini-3.5-flash-lite")
+        model = model or os.getenv(
+            "GEMINI_MODEL",
+            "gemini-3.5-flash-lite"
+        )
 
-    if provider == "OpenAI":
-        return ask_openai(
+        if not api_key:
+            raise LLMError(
+                "Gemini API key missing. Set GEMINI_API_KEY in .env."
+            )
+
+        return ask_gemini(
             messages=messages,
             api_key=api_key,
-            model=model or "gpt-4o-mini",
+            model=model,
             temperature=temperature,
             stream=stream,
         )
 
-    elif provider == "Gemini":
-        return ask_gemini(
+    elif provider == "OpenAI":
+        return ask_openai(
             messages=messages,
-            api_key=api_key,
-            model=model or "gemini-3.5-flash-lite",
+            api_key=api_key or os.getenv("OPENAI_API_KEY", ""),
+            model=model or "gpt-4o-mini",
             temperature=temperature,
             stream=stream,
         )
@@ -322,8 +336,8 @@ def ask(
     elif provider == "Claude (Anthropic)":
         return ask_claude(
             messages=messages,
-            api_key=api_key,
-            model=model or "claude-sonnet-5",  # current Anthropic frontier default
+            api_key=api_key or os.getenv("ANTHROPIC_API_KEY", ""),
+            model=model or "claude-sonnet-5",
             temperature=temperature,
             stream=stream,
         )
@@ -334,11 +348,15 @@ def ask(
             model=model or "llama3",
             temperature=temperature,
             stream=stream,
-            host=ollama_host,
+            host=ollama_host or os.getenv(
+                "OLLAMA_HOST",
+                "http://localhost:11434"
+            ),
         )
 
     else:
         raise LLMError(f"Unknown provider: {provider}")
+
 
 
 # ============================================================

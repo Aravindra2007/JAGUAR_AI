@@ -129,7 +129,7 @@ class PlanExecutionTests(unittest.TestCase):
                     "depends_on": [],
                 },
             ],
-        }, self.executor, continuation={"provider": "OpenAI", "messages": []})
+        }, self.executor, continuation={"provider": "Gemini", "messages": []})
 
         self.assertEqual(result["kind"], "confirmation")
         self.assertIn("settings.ini", result["envelope"]["prompt"])
@@ -437,9 +437,9 @@ class PlannerRoutingIntegrationTests(unittest.TestCase):
         router = object.__new__(CommandRouter)
         config = {
             "enabled": True,
-            "provider": "OpenAI",
+            "provider": "Gemini",
             "api_key": "test-key",
-            "model": "test-model",
+            "model": "gemini-3.5-flash-lite",
             "temperature": 0.2,
             "system_prompt": "",
             "ollama_host": "",
@@ -471,9 +471,9 @@ class PlannerRoutingIntegrationTests(unittest.TestCase):
         router = object.__new__(CommandRouter)
         config = {
             "enabled": True,
-            "provider": "OpenAI",
+            "provider": "Gemini",
             "api_key": "test-key",
-            "model": "test-model",
+            "model": "gemini-3.5-flash-lite",
             "temperature": 0.2,
             "system_prompt": "",
             "ollama_host": "",
@@ -553,7 +553,7 @@ class PlannerRoutingIntegrationTests(unittest.TestCase):
                     }],
                 },
             }
-            continuation = {"provider": "OpenAI", "messages": []}
+            continuation = {"provider": "Gemini", "messages": []}
             config = {"workspace_dir": workspace}
             with (
                 patch(
@@ -631,7 +631,7 @@ class PlannerRoutingIntegrationTests(unittest.TestCase):
             },
         }
         continuation = {
-            "provider": "OpenAI",
+            "provider": "Gemini",
             "messages": [],
             "replan_count": 0,
             "attempted_actions": [signature],
@@ -679,7 +679,7 @@ class PlannerRoutingIntegrationTests(unittest.TestCase):
         with patch("router.review_results") as review:
             result = router._review_plan_results(
                 execution,
-                {"provider": "OpenAI", "messages": []},
+                {"provider": "Gemini", "messages": []},
                 {},
             )
 

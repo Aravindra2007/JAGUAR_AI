@@ -1581,16 +1581,18 @@ setInterval(pollStatus, 1200);
 
 pollStatus();
 
+
 /* ================= LLM CONFIG ================= */
 
 const modal = document.getElementById('llm-modal');
 
 const providerSelect = document.getElementById('llm-provider');
-
 const modelSelect = document.getElementById('llm-model');
 
-const MODEL_MAP = {
+const DEFAULT_PROVIDER = "Gemini";
+const DEFAULT_MODEL = "gemini-3.5-flash-lite";
 
+const MODEL_MAP = {
   "OpenAI": [
     "gpt-4o-mini",
     "gpt-4o",
@@ -1612,7 +1614,6 @@ const MODEL_MAP = {
     "llama3",
     "mistral"
   ]
-
 };
 
 /* OPEN MODAL */
@@ -1621,59 +1622,89 @@ document.getElementById('btn-llm-config').onclick = async () => {
 
   modal.style.display = 'flex';
 
-  updateModels();
-
   try {
     const response = await fetch('/llm-config');
+
+    let config = {};
+
     if (response.ok) {
-      const config = await response.json();
-      if (MODEL_MAP[config.provider]) {
-        providerSelect.value = config.provider;
-        updateModels();
-        if (MODEL_MAP[config.provider].includes(config.model)) {
-          modelSelect.value = config.model;
-        }
-      }
-      document.getElementById('llm-tools').checked = Boolean(config.tools_enabled);
-      document.getElementById('llm-workspace').value = config.workspace_dir || '~';
+      config = await response.json();
     }
+
+    const provider = config.provider || DEFAULT_PROVIDER;
+
+    providerSelect.value = MODEL_MAP[provider]
+      ? provider
+      : DEFAULT_PROVIDER;
+
+    updateModels();
+
+    const defaultModel =
+      providerSelect.value === DEFAULT_PROVIDER
+        ? DEFAULT_MODEL
+        : MODEL_MAP[providerSelect.value][0];
+
+    const selectedModel = config.model || defaultModel;
+
+    if (MODEL_MAP[providerSelect.value].includes(selectedModel)) {
+      modelSelect.value = selectedModel;
+    }
+
+    document.getElementById('llm-api').value = '';
+
+    document.getElementById('llm-tools').checked =
+      Boolean(config.tools_enabled);
+
+    document.getElementById('llm-workspace').value =
+      config.workspace_dir || '~';
+
   } catch (e) {
+    providerSelect.value = DEFAULT_PROVIDER;
+    updateModels();
+    modelSelect.value = DEFAULT_MODEL;
+
+    document.getElementById('llm-api').value = '';
+
     addMessage('assistant', 'Could not load LLM settings.');
   }
-
 };
 
 /* CLOSE MODAL */
 
 document.getElementById('close-llm').onclick = () => {
-
   modal.style.display = 'none';
-
 };
 
 /* UPDATE MODELS */
 
+
 function updateModels() {
+    const provider = providerSelect.value;
+    const models = MODEL_MAP[provider] || MODEL_MAP[DEFAULT_PROVIDER];
 
-  const provider = providerSelect.value;
+    const previousModel = modelSelect.value;
 
-  modelSelect.innerHTML = '';
+    modelSelect.innerHTML = '';
 
-  MODEL_MAP[provider].forEach(model => {
+    models.forEach(model => {
+        const opt = document.createElement('option');
+        opt.value = model;
+        opt.textContent = model;
+        modelSelect.appendChild(opt);
+    });
 
-    const opt = document.createElement('option');
-
-    opt.value = model;
-
-    opt.textContent = model;
-
-    modelSelect.appendChild(opt);
-
-  });
-
+    if (models.includes(previousModel)) {
+        modelSelect.value = previousModel;
+    } else if (
+        provider === DEFAULT_PROVIDER &&
+        models.includes(DEFAULT_MODEL)
+    ) {
+        modelSelect.value = DEFAULT_MODEL;
+    } else {
+        modelSelect.value = models[0];
+    }
 }
 
-providerSelect.onchange = updateModels;
 
 /* SAVE LLM CONFIG */
 
@@ -1681,15 +1712,17 @@ document.getElementById('save-llm').onclick = async () => {
 
   const config = {
 
-    provider: providerSelect.value,
+    provider: providerSelect.value || DEFAULT_PROVIDER,
 
-    model: modelSelect.value,
+    model: modelSelect.value || DEFAULT_MODEL,
 
-    api_key: document.getElementById('llm-api').value,
+    // Empty means backend should use the .env key
+    api_key: document.getElementById('llm-api').value.trim(),
 
     tools_enabled: document.getElementById('llm-tools').checked,
 
-    workspace_dir: document.getElementById('llm-workspace').value
+    workspace_dir:
+      document.getElementById('llm-workspace').value.trim() || '~'
 
   };
 
@@ -1723,10 +1756,10 @@ document.getElementById('save-llm').onclick = async () => {
       '❌ Failed to save LLM config'
     );
 
+    return;
   }
 
   modal.style.display = 'none';
-
 };
 
 /* ================= INITIALIZATION ================= */
