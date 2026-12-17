@@ -16,11 +16,10 @@ from __future__ import annotations
 
 import json
 import re
-from dataclasses import dataclass, asdict, field
-from typing import List, Dict, Any, Optional
+from dataclasses import asdict, dataclass, field
+from typing import Any
 
-from llm_client import ask, LLMError
-
+from llm_client import LLMError, ask
 
 # ---------------------------------------------------------------
 # Data model
@@ -32,20 +31,20 @@ class PlanStep:
     id: int
     action: str            # e.g. "open_website", "fill_form", "search_jobs"
     description: str       # human-readable sentence for the chat UI
-    target: Optional[str] = None   # url, search query, file path, ...
-    params: Dict[str, Any] = field(default_factory=dict)
+    target: str | None = None   # url, search query, file path, ...
+    params: dict[str, Any] = field(default_factory=dict)
 
-    def to_dict(self) -> Dict[str, Any]:
+    def to_dict(self) -> dict[str, Any]:
         return asdict(self)
 
 
 @dataclass
 class Plan:
     goal: str
-    steps: List[PlanStep]
+    steps: list[PlanStep]
     source: str = "llm"   # "llm" or "fallback"
 
-    def to_dict(self) -> Dict[str, Any]:
+    def to_dict(self) -> dict[str, Any]:
         return {
             "goal": self.goal,
             "source": self.source,
@@ -86,7 +85,7 @@ PLANNER_SYSTEM_PROMPT = (
 )
 
 
-def _build_planner_prompt(goal: str, context: Optional[str] = None) -> List[Dict[str, str]]:
+def _build_planner_prompt(goal: str, context: str | None = None) -> list[dict[str, str]]:
     """Build the chat messages we send to the LLM to plan a goal."""
     user_msg = f"Goal: {goal}"
     if context:
@@ -105,7 +104,7 @@ def _build_planner_prompt(goal: str, context: Optional[str] = None) -> List[Dict
 _JSON_FENCE_RE = re.compile(r"```(?:json)?\s*(\{.*?\})\s*```", re.DOTALL)
 
 
-def _extract_json(raw: str) -> Optional[str]:
+def _extract_json(raw: str) -> str | None:
     """Pull the first JSON object out of an LLM reply (which may be
     wrapped in markdown fences or surrounded by prose)."""
     if not raw:
@@ -120,7 +119,7 @@ def _extract_json(raw: str) -> Optional[str]:
     return None
 
 
-def _coerce_step(idx: int, raw: Dict[str, Any]) -> PlanStep:
+def _coerce_step(idx: int, raw: dict[str, Any]) -> PlanStep:
     """Turn an LLM-emitted dict into a validated PlanStep, applying
     sane defaults for missing fields."""
     return PlanStep(
@@ -143,7 +142,7 @@ def _parse_llm_json(goal: str, raw: str) -> Plan:
     if not isinstance(raw_steps, list) or not raw_steps:
         raise ValueError("planner response had no steps")
 
-    steps: List[PlanStep] = []
+    steps: list[PlanStep] = []
     for i, item in enumerate(raw_steps[:12]):    # hard cap of 12 steps
         if isinstance(item, dict):
             steps.append(_coerce_step(i, item))
@@ -239,8 +238,8 @@ def make_plan(
     api_key: str = "",
     model: str = "",
     temperature: float = 0.3,
-    ollama_host: Optional[str] = None,
-    memory_context: Optional[str] = None,
+    ollama_host: str | None = None,
+    memory_context: str | None = None,
 ) -> Plan:
     """Build a Plan for `goal`. Tries the LLM first, falls back to a
     keyword-based planner if anything goes wrong."""

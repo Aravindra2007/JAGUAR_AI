@@ -2,22 +2,21 @@ import json
 import logging
 import re
 
-from commands import Commands
-from llm_client import ask, LLMError
 import agents
-import state
 import db
-from tool_executor import ToolExecutor
-from planner import PlanError, create_plan, review_results
+import state
+from commands import Commands
+from jaguar_core import memory
+from jaguar_core.autonomous import resolve_autonomous_confirmation
+from llm_client import LLMError, ask
 from plan_executor import (
     MAX_PLAN_STEPS,
     PlanValidationError,
     execute_plan,
     resume_plan,
 )
-from jaguar_core import memory
-from jaguar_core.autonomous import resolve_autonomous_confirmation
-
+from planner import PlanError, create_plan, review_results
+from tool_executor import ToolExecutor
 
 logger = logging.getLogger(__name__)
 
@@ -141,7 +140,7 @@ class CommandRouter:
                     "",
                     text,
                     count=1,
-                    flags=re.I,
+                    flags=re.IGNORECASE,
                 ).strip()
             else:
                 route_text = text
@@ -189,15 +188,15 @@ class CommandRouter:
         return None, None
 
     def _desktop_click(self, text):
-        target = re.sub(r"^click(?:\s+on)?\s*", "", text.strip(), count=1, flags=re.I)
-        target = re.sub(r"^(?:the|on)\s+", "", target, count=1, flags=re.I).strip()
+        target = re.sub(r"^click(?:\s+on)?\s*", "", text.strip(), count=1, flags=re.IGNORECASE)
+        target = re.sub(r"^(?:the|on)\s+", "", target, count=1, flags=re.IGNORECASE).strip()
         if not target:
             return "Tell me the visible label to click, or give screen coordinates."
-        target = re.sub(r"\s+(?:button|icon)$", "", target, count=1, flags=re.I).strip()
+        target = re.sub(r"\s+(?:button|icon)$", "", target, count=1, flags=re.IGNORECASE).strip()
         coordinates = re.fullmatch(
             r"(?:at\s+)?(-?\d+)\s*(?:,|\s)\s*(-?\d+)",
             target,
-            flags=re.I,
+            flags=re.IGNORECASE,
         )
         if coordinates:
             return self._run_desktop_tool("desktop_click", {
@@ -207,15 +206,15 @@ class CommandRouter:
         return self._run_desktop_tool("desktop_click", {"target_text": target})
 
     def _desktop_type(self, text):
-        content = re.sub(r"^type\s*", "", text.strip(), count=1, flags=re.I)
+        content = re.sub(r"^type\s*", "", text.strip(), count=1, flags=re.IGNORECASE)
         if not content:
             return "Tell me what text to type."
         return self._run_desktop_tool("desktop_type", {"text": content})
 
     def _desktop_press(self, text):
-        keys_text = re.sub(r"^press\s*", "", text.strip(), count=1, flags=re.I)
-        keys_text = re.sub(r"^the\s+", "", keys_text, count=1, flags=re.I)
-        keys_text = re.sub(r"\s+key$", "", keys_text, count=1, flags=re.I).strip()
+        keys_text = re.sub(r"^press\s*", "", text.strip(), count=1, flags=re.IGNORECASE)
+        keys_text = re.sub(r"^the\s+", "", keys_text, count=1, flags=re.IGNORECASE)
+        keys_text = re.sub(r"\s+key$", "", keys_text, count=1, flags=re.IGNORECASE).strip()
         if not keys_text:
             return "Tell me which key or shortcut to press."
         keys = [

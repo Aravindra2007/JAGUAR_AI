@@ -3,12 +3,11 @@
 from __future__ import annotations
 
 import threading
-import time
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 
-from speaker import speak
-import state
 import db
+import state
+from speaker import speak
 
 
 class ReminderManager:
@@ -22,7 +21,7 @@ class ReminderManager:
             try:
                 user_id = state.get_current_user_id()
                 if user_id:
-                    now = datetime.now(timezone.utc)
+                    now = datetime.now(UTC)
                     for reminder in db.list_reminders(
                         str(user_id),
                         pending_only=True,
@@ -38,8 +37,8 @@ class ReminderManager:
                             )
                         # Treat naive datetimes as UTC, never as local time.
                         if fire_at.tzinfo is None:
-                            fire_at = fire_at.replace(tzinfo=timezone.utc)
-                        fire_at = fire_at.astimezone(timezone.utc)
+                            fire_at = fire_at.replace(tzinfo=UTC)
+                        fire_at = fire_at.astimezone(UTC)
                         if now >= fire_at:
                             if db.mark_reminder_delivered(
                                 str(user_id),

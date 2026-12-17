@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import json
 import re
-from typing import Any, Dict, List
+from typing import Any
 
 from llm_client import ask
 from tools import TOOLS
@@ -16,13 +16,13 @@ class PlanError(ValueError):
 
 def create_plan(
     provider: str,
-    messages: List[Dict[str, str]],
+    messages: list[dict[str, str]],
     *,
     api_key: str = "",
     model: str = "",
     temperature: float = 0.2,
     ollama_host: str | None = None,
-) -> Dict[str, Any]:
+) -> dict[str, Any]:
     catalog = [
         {
             "name": tool["name"],
@@ -84,15 +84,15 @@ def create_plan(
 
 def review_results(
     provider: str,
-    messages: List[Dict[str, str]],
-    plan: Dict[str, Any],
+    messages: list[dict[str, str]],
+    plan: dict[str, Any],
     execution_result: str,
     *,
     api_key: str = "",
     model: str = "",
     temperature: float = 0.2,
     ollama_host: str | None = None,
-) -> Dict[str, Any]:
+) -> dict[str, Any]:
     tool_catalog = [
         {
             "name": tool["name"],
@@ -160,7 +160,7 @@ def review_results(
     return review
 
 
-def parse_plan(reply: Any) -> Dict[str, Any]:
+def parse_plan(reply: Any) -> dict[str, Any]:
     if not isinstance(reply, str):
         raise PlanError("Planner response must be JSON text.")
     text = reply.strip()

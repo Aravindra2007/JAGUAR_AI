@@ -5,11 +5,11 @@ from __future__ import annotations
 import copy
 import uuid
 from dataclasses import dataclass, field
-from datetime import datetime, timezone
-from typing import Any, Dict, List, Optional
+from datetime import UTC, datetime
+from typing import Any
 
-from db import get_supabase_client
 import state
+from db import get_supabase_client
 
 
 class MemoryStoreError(RuntimeError):
@@ -33,12 +33,12 @@ class MemoryEntry:
     text: str
     kind: str
     score: float = 0.0
-    metadata: Dict[str, Any] = field(default_factory=dict)
+    metadata: dict[str, Any] = field(default_factory=dict)
     importance: float = 0.5
     confidence: float = 1.0
     created_at: str = ""
 
-    def to_dict(self) -> Dict[str, Any]:
+    def to_dict(self) -> dict[str, Any]:
         return {
             "id": self.id,
             "text": self.text,
@@ -51,7 +51,7 @@ class MemoryEntry:
         }
 
 
-def _user_id(user_id: Optional[str] = None) -> str:
+def _user_id(user_id: str | None = None) -> str:
     resolved = user_id or state.get_current_user_id()
     if not resolved:
         raise MemoryStoreError("An authenticated user is required for cloud memory.")
@@ -68,9 +68,9 @@ def _execute(query):
 def remember(
     text: str,
     kind: str = "project",
-    metadata: Optional[Dict[str, Any]] = None,
+    metadata: dict[str, Any] | None = None,
     *,
-    user_id: Optional[str] = None,
+    user_id: str | None = None,
     importance: float = 0.5,
     confidence: float = 1.0,
 ) -> str:
@@ -102,10 +102,10 @@ def remember(
 def recall(
     query: str,
     top_k: int = 5,
-    kind: Optional[str] = None,
+    kind: str | None = None,
     *,
-    user_id: Optional[str] = None,
-) -> List[MemoryEntry]:
+    user_id: str | None = None,
+) -> list[MemoryEntry]:
     """Search only the authenticated user's relevant memories."""
     search_text = (query or "").strip()
     if not search_text:
@@ -143,10 +143,10 @@ def recall(
 
 def list_memories(
     *,
-    user_id: Optional[str] = None,
-    kind: Optional[str] = None,
+    user_id: str | None = None,
+    kind: str | None = None,
     limit: int = 100,
-) -> List[MemoryEntry]:
+) -> list[MemoryEntry]:
     if not 1 <= limit <= 500:
         raise ValueError("limit must be between 1 and 500.")
     if kind and kind not in {
@@ -182,7 +182,7 @@ def update_memory(
     entry_id: str,
     text: str,
     *,
-    user_id: Optional[str] = None,
+    user_id: str | None = None,
 ) -> bool:
     content = (text or "").strip()
     if not content:
@@ -192,7 +192,7 @@ def update_memory(
         .table("jaguar_memories")
         .update({
             "content": content,
-            "updated_at": datetime.now(timezone.utc).isoformat(),
+            "updated_at": datetime.now(UTC).isoformat(),
         })
         .eq("id", entry_id)
         .eq("user_id", _user_id(user_id))
@@ -201,7 +201,7 @@ def update_memory(
     return bool(rows)
 
 
-def forget(entry_id: str, *, user_id: Optional[str] = None) -> bool:
+def forget(entry_id: str, *, user_id: str | None = None) -> bool:
     rows = _execute(
         get_supabase_client()
         .table("jaguar_memories")
@@ -217,7 +217,7 @@ def recall_context_block(
     query: str,
     top_k: int = 4,
     *,
-    user_id: Optional[str] = None,
+    user_id: str | None = None,
 ) -> str:
     entries = recall(query, top_k=top_k, user_id=user_id)
     if not entries:
@@ -229,7 +229,7 @@ def recall_context_block(
     return "\n".join(lines)
 
 
-def get_preferences(*, user_id: Optional[str] = None) -> Dict[str, Any]:
+def get_preferences(*, user_id: str | None = None) -> dict[str, Any]:
     rows = _execute(
         get_supabase_client()
         .table("jaguar_preferences")
@@ -252,8 +252,8 @@ def update_preference(
     key: str,
     value: Any,
     *,
-    user_id: Optional[str] = None,
-) -> Dict[str, Any]:
+    user_id: str | None = None,
+) -> dict[str, Any]:
     if key not in DEFAULT_PREFERENCES:
         raise ValueError("Unsupported preference.")
     owner = _user_id(user_id)
@@ -265,7 +265,7 @@ def update_preference(
         .upsert({
             "user_id": owner,
             "preferences": preferences,
-            "updated_at": datetime.now(timezone.utc).isoformat(),
+            "updated_at": datetime.now(UTC).isoformat(),
         }, on_conflict="user_id")
     )
     return preferences
@@ -277,7 +277,7 @@ def log_result(
     detail: str = "",
     status: str = "ok",
     *,
-    user_id: Optional[str] = None,
+    user_id: str | None = None,
 ) -> str:
     row = {
         "id": str(uuid.uuid4()),
@@ -292,11 +292,11 @@ def log_result(
 
 
 def list_results(
-    kind: Optional[str] = None,
+    kind: str | None = None,
     limit: int = 100,
     *,
-    user_id: Optional[str] = None,
-) -> List[Dict[str, Any]]:
+    user_id: str | None = None,
+) -> list[dict[str, Any]]:
     if not 1 <= limit <= 500:
         raise ValueError("limit must be between 1 and 500.")
     query = (

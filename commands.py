@@ -1,7 +1,8 @@
 
-import webbrowser
 import os
 import subprocess
+import webbrowser
+
 try:
     import pyautogui
     GUI_AVAILABLE = True
@@ -12,11 +13,10 @@ try:
     PYWHATKIT_AVAILABLE = True
 except Exception:
     PYWHATKIT_AVAILABLE = False
+import re
 import time
 from datetime import datetime
 from urllib.parse import quote
-import re
-import webbrowser
 
 
 class Commands:
@@ -180,7 +180,6 @@ class Commands:
             date = ""
 
         # --- Build Google fallback search (IRCTC doesn't allow direct URL params easily) ---
-        query = f"train from {source} to {destination} {date}"
 
         # url = f"https://www.google.com/search?q={quote(query)}"
         url = f"https://www.makemytrip.com/railways/{quote(source)}-{quote(destination)}-train-tickets.html"

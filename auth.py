@@ -33,31 +33,28 @@ import uuid
 
 from flask import (
     Blueprint,
+    abort,
+    current_app,
+    flash,
+    redirect,
     render_template,
     request,
-    redirect,
-    url_for,
-    flash,
     session,
-    current_app,
-    abort,
+    url_for,
 )
-
 from flask_login import (
     LoginManager,
     UserMixin,
+    current_user,
+    login_required,
     login_user,
     logout_user,
-    login_required,
-    current_user,
 )
-
 from PIL import Image, UnidentifiedImageError
 
 import db
-import state
 import email_utils
-
+import state
 
 # ============================================================
 # AUTHENTICATION CONFIGURATION
@@ -816,7 +813,7 @@ def upload_profile_photo():
         image.save(image_buffer, format="JPEG", quality=88, optimize=True)
         image_buffer.seek(0)
         try:
-            cloud_path = db.update_profile_photo(
+            db.update_profile_photo(
                 str(current_user.id),
                 image_buffer,
                 filename=filename,

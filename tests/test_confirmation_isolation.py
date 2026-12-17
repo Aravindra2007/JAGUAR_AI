@@ -4,9 +4,9 @@ Tests that confirmation tokens are properly isolated between users,
 cannot be reused, and that expired tokens are rejected.
 """
 
+import os
 import sys
 import time
-import os
 import unittest
 
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), ".."))

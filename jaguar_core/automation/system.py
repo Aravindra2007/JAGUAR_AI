@@ -16,7 +16,7 @@ import os
 import subprocess
 import time
 from dataclasses import dataclass, field
-from typing import Any, Dict, List, Optional
+from typing import Any
 
 
 def _try_import_pyautogui():
@@ -32,9 +32,9 @@ class SystemResult:
     ok: bool
     action: str
     message: str
-    data: Dict[str, Any] = field(default_factory=dict)
+    data: dict[str, Any] = field(default_factory=dict)
 
-    def to_dict(self) -> Dict[str, Any]:
+    def to_dict(self) -> dict[str, Any]:
         return {
             "ok": self.ok,
             "action": self.action,
@@ -107,7 +107,7 @@ class SystemAutomation:
         except Exception as e:
             return SystemResult(False, "press", str(e))
 
-    def click(self, x: Optional[int] = None, y: Optional[int] = None,
+    def click(self, x: int | None = None, y: int | None = None,
               button: str = "left") -> SystemResult:
         if not self.pyautogui:
             return SystemResult(False, "click", "PyAutoGUI not installed.")

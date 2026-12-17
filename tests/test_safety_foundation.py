@@ -5,8 +5,8 @@ from unittest.mock import Mock, patch
 
 import speech_recognition as sr
 
-from listener import CONFIRMATION_LISTEN_ATTEMPTS, VoiceListener
 import state
+from listener import CONFIRMATION_LISTEN_ATTEMPTS, VoiceListener
 from router import CommandRouter
 from tool_executor import ToolExecutor
 from tools import _shell_process_args

@@ -10,15 +10,14 @@ import mimetypes
 import os
 import secrets
 import uuid
-
+from datetime import UTC, datetime, timedelta
 from pathlib import Path
-from datetime import datetime, timezone, timedelta
-from typing import Any, Dict, List, Optional, Tuple
+from typing import Any
 
 import firebase_admin
-from firebase_admin import auth as firebase_auth, credentials, firestore
+from firebase_admin import auth as firebase_auth
+from firebase_admin import credentials, firestore
 
-from flask import current_app
 try:
     from supabase import create_client
 except Exception:
@@ -156,7 +155,7 @@ def get_supabase_client():
     return _storage()
 
 
-def verify_firebase_id_token(token: str) -> Dict[str, Any]:
+def verify_firebase_id_token(token: str) -> dict[str, Any]:
     if not token:
         raise DBError("Firebase ID token is required.")
     _client()
@@ -201,7 +200,7 @@ def init_storage() -> None:
 # ==========================================================
 
 def _now() -> datetime:
-    return datetime.now(timezone.utc)
+    return datetime.now(UTC)
 
 
 def _user_ref(user_id: str):
@@ -212,7 +211,7 @@ def _user_ref(user_id: str):
     )
 
 
-def _user_from_snapshot(snapshot) -> Optional[Dict[str, Any]]:
+def _user_from_snapshot(snapshot) -> dict[str, Any] | None:
 
     if not snapshot.exists:
         return None
@@ -226,7 +225,7 @@ def _user_from_snapshot(snapshot) -> Optional[Dict[str, Any]]:
 def _find_user(
     field: str,
     value: str
-) -> Optional[Dict[str, Any]]:
+) -> dict[str, Any] | None:
 
     snapshots = (
         _client()
@@ -258,7 +257,7 @@ def create_user(
     password: str,
     full_name: str = "",
     role: str = "student"
-) -> Dict[str, Any]:
+) -> dict[str, Any]:
 
     username = (username or "").strip()
     email = (email or "").strip().lower()
@@ -322,7 +321,7 @@ def create_user(
 def verify_login(
     username_or_email: str,
     password: str
-) -> Optional[Dict[str, Any]]:
+) -> dict[str, Any] | None:
 
     identifier = (username_or_email or "").strip()
 
@@ -495,7 +494,7 @@ def save_chat_message(
 def get_recent_chat(
     user_id: str,
     limit: int = 50
-) -> List[Dict[str, Any]]:
+) -> list[dict[str, Any]]:
 
     if not user_id:
         return []
@@ -562,12 +561,12 @@ def save_reminder(
     user_id: str,
     message: str,
     fire_at: datetime,
-) -> Dict[str, Any]:
+) -> dict[str, Any]:
     if not user_id:
         raise DBError("An authenticated user is required to save a reminder.")
     if fire_at.tzinfo is None:
-        fire_at = fire_at.replace(tzinfo=timezone.utc)
-    fire_at = fire_at.astimezone(timezone.utc)
+        fire_at = fire_at.replace(tzinfo=UTC)
+    fire_at = fire_at.astimezone(UTC)
     reminder_id = uuid.uuid4().hex
     row = {
         "id": reminder_id,
@@ -582,7 +581,7 @@ def save_reminder(
     return {**row, "fire_at_iso": fire_at.isoformat()}
 
 
-def list_reminders(user_id: str, *, pending_only: bool = False) -> List[Dict[str, Any]]:
+def list_reminders(user_id: str, *, pending_only: bool = False) -> list[dict[str, Any]]:
     if not user_id:
         raise DBError("An authenticated user is required to list reminders.")
     query = _client().collection("reminders").where(
@@ -610,7 +609,7 @@ def mark_reminder_delivered(user_id: str, reminder_id: str) -> bool:
     return True
 
 
-def get_reminder(user_id: str, reminder_id: str) -> Optional[Dict[str, Any]]:
+def get_reminder(user_id: str, reminder_id: str) -> dict[str, Any] | None:
     if not user_id:
         raise DBError("An authenticated user is required to read a reminder.")
     snapshot = _client().collection("reminders").document(reminder_id).get()
@@ -652,7 +651,7 @@ def _read_upload(
     upload,
     filename: str,
     max_size: int
-) -> Tuple[bytes, str, str]:
+) -> tuple[bytes, str, str]:
 
     """
     Accepts an in-memory upload stream.
@@ -896,7 +895,7 @@ def save_uploaded_file(
 def get_uploaded_files(
     user_id: str,
     limit: int = 25
-) -> List[Dict[str, Any]]:
+) -> list[dict[str, Any]]:
 
     snapshots = (
         _client()
@@ -1073,7 +1072,7 @@ def _validate_profile_cloud_path(cloud_path: str, user_id: str) -> str:
 def get_profile_photo_url(
     user_id: str,
     expires_in: int = 3600
-) -> Optional[str]:
+) -> str | None:
 
     """Get temporary URL for the user's private profile picture."""
 

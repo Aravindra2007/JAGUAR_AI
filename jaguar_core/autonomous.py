@@ -20,26 +20,25 @@ import threading
 import time
 import uuid
 from dataclasses import dataclass, field
-from typing import Any, Dict, List, Optional
+from typing import Any
 
 import state
-from .planner import make_plan, Plan
-from .executor import PlanExecutor, ExecutionReport, StepReport
-from . import memory
-from llm_client import ask, LLMError
 from action_authorization import (
     action_fingerprint,
     issue_action_grant,
     requires_confirmation,
 )
 
+from . import memory
+from .executor import ExecutionReport, PlanExecutor, StepReport
+from .planner import Plan, make_plan
 
 # ---------------------------------------------------------------
 # Active-job tracking
 # ---------------------------------------------------------------
 
-_ACTIVE_JOBS: Dict[str, "AutonomousJob"] = {}
-_PENDING_ACTIONS: Dict[str, Dict[str, Any]] = {}
+_ACTIVE_JOBS: dict[str, AutonomousJob] = {}
+_PENDING_ACTIONS: dict[str, dict[str, Any]] = {}
 _JOBS_LOCK = threading.Lock()
 _CONFIRMATION_TTL_SECONDS = 300
 
@@ -52,15 +51,15 @@ class AutonomousJob:
     status: str = "pending"          # pending | running | done | error
     started_at: float = 0.0
     finished_at: float = 0.0
-    plan: Optional[Plan] = None
-    report: Optional[ExecutionReport] = None
+    plan: Plan | None = None
+    report: ExecutionReport | None = None
     summary: str = ""
     progress: float = 0.0
-    error: Optional[str] = None
-    pending_confirmation: Optional[Dict[str, str]] = None
-    execution_options: Dict[str, Any] = field(default_factory=dict, repr=False)
+    error: str | None = None
+    pending_confirmation: dict[str, str] | None = None
+    execution_options: dict[str, Any] = field(default_factory=dict, repr=False)
 
-    def to_dict(self) -> Dict[str, Any]:
+    def to_dict(self) -> dict[str, Any]:
         return {
             "id": self.id,
             "goal": self.goal,
@@ -86,7 +85,7 @@ def _new_job(goal: str, user_id: str) -> AutonomousJob:
     return job
 
 
-def get_job(job_id: str, *, user_id: Optional[str] = None) -> Optional[AutonomousJob]:
+def get_job(job_id: str, *, user_id: str | None = None) -> AutonomousJob | None:
     owner = str(user_id or state.get_current_user_id() or "")
     with _JOBS_LOCK:
         job = _ACTIVE_JOBS.get(job_id)
@@ -96,8 +95,8 @@ def get_job(job_id: str, *, user_id: Optional[str] = None) -> Optional[Autonomou
 def list_jobs(
     limit: int = 50,
     *,
-    user_id: Optional[str] = None,
-) -> List[AutonomousJob]:
+    user_id: str | None = None,
+) -> list[AutonomousJob]:
     owner = str(user_id or state.get_current_user_id() or "")
     if not owner:
         return []
@@ -120,12 +119,12 @@ def prune_old_jobs(keep_last: int = 50):
 def run_autonomous_goal(
     goal: str,
     *,
-    user_id: Optional[str] = None,
+    user_id: str | None = None,
     llm_provider: str = "OpenAI",
     llm_api_key: str = "",
     llm_model: str = "",
     llm_temperature: float = 0.3,
-    ollama_host: Optional[str] = None,
+    ollama_host: str | None = None,
     headless_browser: bool = False,
     background: bool = False,
 ) -> AutonomousJob:
@@ -180,7 +179,7 @@ def run_autonomous_goal(
     return job
 
 
-def _step_payload(step) -> Dict[str, Any]:
+def _step_payload(step) -> dict[str, Any]:
     return {
         "description": step.description,
         "target": step.target,

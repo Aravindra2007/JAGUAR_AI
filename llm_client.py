@@ -21,8 +21,9 @@ Gemini default configuration (.env):
 
 from __future__ import annotations
 
-from typing import List, Dict, Iterator, Any, Optional
 import os
+from collections.abc import Iterator
+from typing import Any
 
 try:
     from dotenv import load_dotenv
@@ -40,7 +41,7 @@ class LLMError(Exception):
 # ============================================================
 
 def ask_openai(
-    messages: List[Dict[str, str]],
+    messages: list[dict[str, str]],
     api_key: str,
     model: str = "gpt-4o-mini",
     temperature: float = 0.7,
@@ -89,7 +90,7 @@ def ask_openai(
 # ============================================================
 
 def ask_gemini(
-    messages: List[Dict[str, str]],
+    messages: list[dict[str, str]],
     api_key: str,
     model: str = "gemini-3.5-flash-lite",   # current Gemini default
     temperature: float = 0.7,
@@ -102,7 +103,7 @@ def ask_gemini(
         )
 
     try:
-        import google.genai as genai
+        from google import genai
 
         client = genai.Client(api_key=api_key)
 
@@ -155,7 +156,7 @@ def ask_gemini(
 # ============================================================
 
 def ask_claude(
-    messages: List[Dict[str, str]],
+    messages: list[dict[str, str]],
     api_key: str,
     model: str = "claude-sonnet-5",  # current Anthropic frontier default
     temperature: float = 0.7,
@@ -200,8 +201,7 @@ def ask_claude(
                     system=system,
                     messages=chat_messages,
                 ) as response:
-                    for text in response.text_stream:
-                        yield text
+                    yield from response.text_stream
 
             return _gen()
 
@@ -229,7 +229,7 @@ def ask_claude(
 # ============================================================
 
 def ask_ollama(
-    messages: List[Dict[str, str]],
+    messages: list[dict[str, str]],
     model: str = "llama3",
     temperature: float = 0.7,
     stream: bool = True,
@@ -280,8 +280,8 @@ def ask_ollama(
 
 
 def ask(
-    provider: Optional[str] = None,
-    messages: Optional[List[Dict[str, str]]] = None,
+    provider: str | None = None,
+    messages: list[dict[str, str]] | None = None,
     *,
     api_key: str = "",
     model: str = "",
@@ -369,7 +369,7 @@ def ask(
 # Capped at `max_iterations` to prevent runaway loops.
 
 def ask_claude_with_tools(
-    messages: List[Dict[str, str]],
+    messages: list[dict[str, str]],
     api_key: str,
     model: str,
     tools: list,
@@ -404,9 +404,9 @@ def ask_claude_with_tools(
         else:
             chat_messages.append(message)
 
-    tool_calls: List[Dict[str, Any]] = []
-    final_text: Optional[str] = None
-    stop_reason: Optional[str] = None
+    tool_calls: list[dict[str, Any]] = []
+    final_text: str | None = None
+    stop_reason: str | None = None
 
     for iteration in range(max_iterations):
         try:
@@ -426,7 +426,7 @@ def ask_claude_with_tools(
 
         # Walk response.content. Tool-use blocks go to the executor;
         # text blocks accumulate into final_text.
-        text_parts: List[str] = []
+        text_parts: list[str] = []
         tool_use_blocks = []
 
         for block in response.content:

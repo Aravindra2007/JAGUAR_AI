@@ -6,17 +6,17 @@ import threading
 import time
 import uuid
 from copy import deepcopy
-from typing import Any, Dict, Optional
+from typing import Any
 
 _lock = threading.Lock()
-_pending_plans: Dict[str, Dict[str, Any]] = {}
+_pending_plans: dict[str, dict[str, Any]] = {}
 
 
 def save_pending_plan(
     token: str,
-    plan: Dict[str, Any],
+    plan: dict[str, Any],
     step_id: str,
-    continuation: Optional[Dict[str, Any]] = None,
+    continuation: dict[str, Any] | None = None,
 ) -> None:
     continuation_state = deepcopy(continuation) if continuation is not None else {}
     task_id = continuation_state.get("task_id") or str(uuid.uuid4())
@@ -62,7 +62,7 @@ def save_pending_plan(
         }
 
 
-def pop_pending_plan(token: str) -> Optional[Dict[str, Any]]:
+def pop_pending_plan(token: str) -> dict[str, Any] | None:
     with _lock:
         pending = _pending_plans.pop(token, None)
         if pending is None or pending["expires_at"] <= time.time():
@@ -70,7 +70,7 @@ def pop_pending_plan(token: str) -> Optional[Dict[str, Any]]:
         return pending
 
 
-def peek_pending_plan(token: str) -> Optional[Dict[str, Any]]:
+def peek_pending_plan(token: str) -> dict[str, Any] | None:
     with _lock:
         pending = _pending_plans.get(token)
         if pending is None:

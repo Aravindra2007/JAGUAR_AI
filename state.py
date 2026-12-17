@@ -8,10 +8,10 @@
 # (listener.py), and the command router (router.py) all read and
 # write through here.
 
+import copy
 import os
 import threading
 import time
-import copy
 
 # overlay is imported lazily in set_status() to avoid requiring
 # tkinter (and a display) at module import time in headless servers.

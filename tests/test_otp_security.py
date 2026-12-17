@@ -1,6 +1,6 @@
 import copy
 import unittest
-from datetime import datetime, timedelta, timezone
+from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from unittest.mock import patch
 
@@ -52,7 +52,7 @@ class _FirestoreClient:
 
 class OtpSecurityTests(unittest.TestCase):
     def setUp(self):
-        self.now = datetime(2030, 1, 1, tzinfo=timezone.utc)
+        self.now = datetime(2030, 1, 1, tzinfo=UTC)
         self.document = _Document({
             "verified": False,
             "otp_code": "123456",

@@ -18,11 +18,10 @@ Add your own by appending to AGENTS.
 """
 
 from __future__ import annotations
-from typing import List, Dict
 
 DEFAULT_AGENT = "general"
 
-AGENTS: Dict[str, Dict] = {
+AGENTS: dict[str, dict] = {
     "general": {
         "label": "🐆 Jaguar (general)",
         "keywords": [],  # fallback agent, matches nothing explicitly
@@ -147,5 +146,5 @@ def system_prompt_for(agent_key: str, base_prompt: str = "") -> str:
     return agent["system_prompt"] if agent_key != DEFAULT_AGENT else (base_prompt or agent["system_prompt"])
 
 
-def list_agents() -> List[Dict]:
+def list_agents() -> list[dict]:
     return [{"key": k, "label": v["label"]} for k, v in AGENTS.items()]

@@ -1,11 +1,12 @@
 
 
 
-import tkinter as tk
-from threading import Thread, current_thread, main_thread
-from PIL import Image, ImageTk, ImageDraw
 import os
 import queue
+import tkinter as tk
+from threading import current_thread, main_thread
+
+from PIL import Image, ImageDraw, ImageTk
 
 
 class JaguarOverlay:
@@ -907,7 +908,6 @@ overlay_instance = JaguarOverlay(
 # START OVERLAY
 # ==============================================================
 
-import threading
 
 _main_thread_id = main_thread().ident
 

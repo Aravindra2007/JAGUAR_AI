@@ -53,6 +53,7 @@ def attach_mobile_api(flask_app, fastapi_app=None):
 
 def main():
     import uvicorn
+
     from api.mobile_api import app as fastapi_app
 
     host = os.getenv("JAGUAR_API_HOST", "0.0.0.0")

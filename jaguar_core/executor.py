@@ -16,17 +16,18 @@ from __future__ import annotations
 import json
 import time
 from dataclasses import dataclass, field
-from typing import Any, Dict, List, Optional
+from typing import Any
 
-from .planner import Plan, PlanStep
-from .automation import BrowserAutomation, SystemAutomation
-from . import memory
-from llm_client import ask, LLMError
 from action_authorization import (
     action_fingerprint,
     consume_action_grant,
     requires_confirmation,
 )
+from llm_client import LLMError, ask
+
+from . import memory
+from .automation import BrowserAutomation, SystemAutomation
+from .planner import Plan, PlanStep
 
 
 @dataclass
@@ -37,9 +38,9 @@ class StepReport:
     ok: bool
     message: str
     elapsed: float = 0.0
-    data: Dict[str, Any] = field(default_factory=dict)
+    data: dict[str, Any] = field(default_factory=dict)
 
-    def to_dict(self) -> Dict[str, Any]:
+    def to_dict(self) -> dict[str, Any]:
         return {
             "step_id": self.step_id,
             "action": self.action,
@@ -56,11 +57,11 @@ class ExecutionReport:
     goal: str
     started_at: float
     finished_at: float
-    steps: List[StepReport] = field(default_factory=list)
+    steps: list[StepReport] = field(default_factory=list)
     summary: str = ""
     ok: bool = True
 
-    def to_dict(self) -> Dict[str, Any]:
+    def to_dict(self) -> dict[str, Any]:
         return {
             "goal": self.goal,
             "started_at": self.started_at,
@@ -88,7 +89,7 @@ class PlanExecutor:
         llm_api_key: str = "",
         llm_model: str = "",
         llm_temperature: float = 0.3,
-        ollama_host: Optional[str] = None,
+        ollama_host: str | None = None,
         user_id: str = "",
     ):
         self.headless_browser = headless_browser
@@ -199,7 +200,7 @@ class PlanExecutor:
             # results in search_jobs. This step is a pass-through that
             # narrows them by user preferences; we approximate that by
             # filtering out roles without a company / title.
-            prior_jobs: List[Dict[str, Any]] = []
+            prior_jobs: list[dict[str, Any]] = []
             for prev in reversed(report.steps):
                 if prev.action == "search_jobs" and prev.data.get("jobs"):
                     prior_jobs = prev.data["jobs"]
@@ -248,15 +249,15 @@ class PlanExecutor:
         if action == "apply_jobs":
             params = step.params or {}
             max_apps = max(1, min(50, int(params.get("max", 5))))
-            prior_jobs: List[Dict[str, Any]] = []
-            answers: Dict[str, str] = {}
+            prior_jobs: list[dict[str, Any]] = []
+            answers: dict[str, str] = {}
             for prev in reversed(report.steps):
                 if prev.action == "filter_jobs" and prev.data.get("jobs"):
                     prior_jobs = prev.data["jobs"]
                 if prev.action == "generate_answers" and prev.data.get("answers"):
                     answers = prev.data["answers"]
             prior_jobs = prior_jobs[:max_apps]
-            applied: List[Dict[str, Any]] = []
+            applied: list[dict[str, Any]] = []
             for job in prior_jobs:
                 r = self.browser.apply_to_listing(job, answers)
                 applied.append({

@@ -3,8 +3,8 @@
 from __future__ import annotations
 
 import os
-from datetime import datetime, timezone
-from typing import Any, Dict, Optional
+from datetime import UTC, datetime
+from typing import Any
 
 from tools import APP_ALIASES, WEBSITE_ALLOWLIST, _resolve_under_workspace
 
@@ -13,7 +13,7 @@ class ObservationEngine:
     def __init__(
         self,
         workspace_dir: str = "",
-        user_id: Optional[str] = None,
+        user_id: str | None = None,
     ):
         self.workspace_dir = os.path.abspath(os.path.expanduser(workspace_dir or "~"))
         self.user_id = str(user_id or "")
@@ -21,9 +21,9 @@ class ObservationEngine:
     def verify(
         self,
         tool_name: str,
-        tool_input: Dict[str, Any],
-        execution_result: Dict[str, Any],
-    ) -> Dict[str, Any]:
+        tool_input: dict[str, Any],
+        execution_result: dict[str, Any],
+    ) -> dict[str, Any]:
         if not isinstance(execution_result, dict):
             return self._unverified("Tool returned no structured execution result.")
         if not execution_result.get("success", False):
@@ -127,9 +127,9 @@ class ObservationEngine:
 
     def _verify_reminder(
         self,
-        tool_input: Dict[str, Any],
-        execution_result: Dict[str, Any],
-    ) -> Dict[str, Any]:
+        tool_input: dict[str, Any],
+        execution_result: dict[str, Any],
+    ) -> dict[str, Any]:
         if not self.user_id:
             return self._failed(
                 "Could not verify reminder without an authenticated user.",
@@ -139,7 +139,7 @@ class ObservationEngine:
             expected = datetime.fromisoformat(tool_input["fire_at_iso"])
             if expected.tzinfo is None:
                 expected = expected.astimezone()
-            expected_time = expected.astimezone(timezone.utc).isoformat()
+            expected_time = expected.astimezone(UTC).isoformat()
         except (TypeError, ValueError, KeyError) as error:
             return self._failed(f"Invalid reminder timestamp: {error}", "unrecoverable")
         entry_id = (execution_result.get("data") or {}).get("id")
@@ -177,7 +177,7 @@ class ObservationEngine:
         return "unrecoverable"
 
     @staticmethod
-    def _verified(message: str) -> Dict[str, Any]:
+    def _verified(message: str) -> dict[str, Any]:
         return {
             "status": "verified",
             "verified": True,
@@ -186,7 +186,7 @@ class ObservationEngine:
         }
 
     @staticmethod
-    def _unverified(message: str) -> Dict[str, Any]:
+    def _unverified(message: str) -> dict[str, Any]:
         return {
             "status": "unverified",
             "verified": False,
@@ -195,7 +195,7 @@ class ObservationEngine:
         }
 
     @staticmethod
-    def _failed(message: str, failure_type: str) -> Dict[str, Any]:
+    def _failed(message: str, failure_type: str) -> dict[str, Any]:
         return {
             "status": "failed",
             "verified": False,

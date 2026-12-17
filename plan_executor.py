@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from typing import Any, Dict, List, Optional
+from typing import Any
 
 import task_state
 from tool_executor import ToolExecutor, _validate_tool_input
@@ -17,9 +17,9 @@ class PlanValidationError(ValueError):
 
 def validate_plan(
     plan: Any,
-    allowed_tools: Optional[set] = None,
+    allowed_tools: set | None = None,
     max_steps: int = MAX_PLAN_STEPS,
-) -> Dict[str, Any]:
+) -> dict[str, Any]:
     if not isinstance(plan, dict):
         raise PlanValidationError("A task plan must be a JSON object.")
     if set(plan) - {"goal", "steps", "response"}:
@@ -110,9 +110,9 @@ def execute_plan(
     plan: Any,
     executor: ToolExecutor,
     *,
-    continuation: Optional[Dict[str, Any]] = None,
+    continuation: dict[str, Any] | None = None,
     max_steps: int = MAX_PLAN_STEPS,
-) -> Dict[str, Any]:
+) -> dict[str, Any]:
     validated_plan = validate_plan(plan, executor.allowlist, max_steps=max_steps)
     if not validated_plan["steps"]:
         return {
@@ -127,7 +127,7 @@ def resume_plan(
     token: str,
     decision: str,
     executor: ToolExecutor,
-) -> Optional[Dict[str, Any]]:
+) -> dict[str, Any] | None:
     visible_pending = task_state.peek_pending_plan(token)
     if visible_pending is not None and (
         visible_pending.get("user_id", "") != executor.user_id
@@ -163,10 +163,10 @@ def resume_plan(
 
 
 def _run_ready_steps(
-    plan: Dict[str, Any],
+    plan: dict[str, Any],
     executor: ToolExecutor,
-    continuation: Optional[Dict[str, Any]] = None,
-) -> Dict[str, Any]:
+    continuation: dict[str, Any] | None = None,
+) -> dict[str, Any]:
     by_id = {step["id"]: step for step in plan["steps"]}
 
     while True:
@@ -230,14 +230,14 @@ def _run_ready_steps(
     return _report(plan)
 
 
-def _step_status(observation: Optional[Dict[str, Any]], success: bool) -> str:
+def _step_status(observation: dict[str, Any] | None, success: bool) -> str:
     if observation:
         status = observation.get("status", "failed")
         return "completed" if status == "verified" else status
     return "completed" if success else "failed"
 
 
-def _report(plan: Dict[str, Any]) -> Dict[str, Any]:
+def _report(plan: dict[str, Any]) -> dict[str, Any]:
     statuses = {step["status"] for step in plan["steps"]}
     success = statuses <= {"completed"}
     plan["status"] = "completed" if success else "failed"

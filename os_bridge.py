@@ -1,10 +1,11 @@
 import sys
-import threading
-import time
 from queue import Queue
-from os_tools import JaguarOSController
+
 from PyQt6.QtCore import QTimer
 from PyQt6.QtWidgets import QApplication
+
+from os_tools import JaguarOSController
+
 
 class OSBridge:
     """

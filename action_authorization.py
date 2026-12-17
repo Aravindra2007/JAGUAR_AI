@@ -9,7 +9,7 @@ import secrets
 import threading
 import time
 from enum import Enum
-from typing import Any, Dict
+from typing import Any
 
 
 class RiskLevel(str, Enum):
@@ -20,7 +20,7 @@ class RiskLevel(str, Enum):
 
 _GRANT_TTL_SECONDS = 60
 _grant_lock = threading.Lock()
-_action_grants: Dict[str, Dict[str, Any]] = {}
+_action_grants: dict[str, dict[str, Any]] = {}
 
 
 def _is_sensitive_config_path(path: str) -> bool:
@@ -56,44 +56,11 @@ def _is_sensitive_config_path(path: str) -> bool:
         "terraform.tfstate",
     }
     return (
-        bool(parts & sensitive_directories)
-        or ".git/hooks" in normalized
-        or name in sensitive_files
-        or name.startswith(("credentials.", "secrets."))
-        or name in {
-            ".env",
-            ".env.example",
-            "requirements.txt",
-            "pyproject.toml",
-            "setup.cfg",
-            "tox.ini",
-            "dockerfile",
-            "docker-compose.yml",
-        }
-        or name.startswith(".env.")
-        or name.startswith(("config.", "settings."))
-        or name.endswith((
-            ".ini",
-            ".toml",
-            ".yaml",
-            ".yml",
-            ".conf",
-            ".bicep",
-            ".tf",
-            ".pem",
-            ".key",
-            ".p12",
-            ".pfx",
-        ))
-        or f"/{normalized}".endswith((
-            "/.vscode/tasks.json",
-            "/.vscode/launch.json",
-        ))
-        or "/.github/workflows/" in f"/{normalized}"
+        bool(parts & sensitive_directories) or ".git/hooks" in normalized or name in sensitive_files or name.startswith(("credentials.", "secrets.", ".env.", "config.", "settings.")) or name in {".env", ".env.example", "requirements.txt", "pyproject.toml", "setup.cfg", "tox.ini", "dockerfile", "docker-compose.yml"} or name.endswith((".ini", ".toml", ".yaml", ".yml", ".conf", ".bicep", ".tf", ".pem", ".key", ".p12", ".pfx")) or f"/{normalized}".endswith(("/.vscode/tasks.json", "/.vscode/launch.json")) or "/.github/workflows/" in f"/{normalized}"
     )
 
 
-def classify_action(surface: str, action: str, inputs: Dict[str, Any]) -> RiskLevel:
+def classify_action(surface: str, action: str, inputs: dict[str, Any]) -> RiskLevel:
     """Classify from trusted server-side action semantics, never model labels."""
     action = str(action or "").casefold()
     if surface == "tool":
@@ -143,7 +110,7 @@ def classify_action(surface: str, action: str, inputs: Dict[str, Any]) -> RiskLe
     return RiskLevel.HIGH
 
 
-def requires_confirmation(surface: str, action: str, inputs: Dict[str, Any]) -> bool:
+def requires_confirmation(surface: str, action: str, inputs: dict[str, Any]) -> bool:
     risk = classify_action(surface, action, inputs)
     if risk is RiskLevel.LOW:
         return False
@@ -157,7 +124,7 @@ def requires_confirmation(surface: str, action: str, inputs: Dict[str, Any]) -> 
     return True
 
 
-def action_fingerprint(action: str, payload: Dict[str, Any]) -> str:
+def action_fingerprint(action: str, payload: dict[str, Any]) -> str:
     encoded = json.dumps(
         {"action": action, "payload": payload},
         sort_keys=True,

@@ -15,9 +15,8 @@ import threading
 
 import pyttsx3
 
-from languages import get_gtts_code
 import state
-
+from languages import get_gtts_code
 
 _engine_lock = threading.Lock()
 _engine = None
@@ -78,8 +77,8 @@ def _speak_pyttsx3(text):
 
 
 def _speak_gtts(text, lang_code):
-    from gtts import gTTS
     import pygame
+    from gtts import gTTS
 
     _ensure_mixer()
 

@@ -9,9 +9,8 @@ reply language).
                  pyttsx3 engine instead of an online gTTS call.
 """
 
-from typing import Dict, Optional
 
-LANGUAGES: Dict[str, Dict] = {
+LANGUAGES: dict[str, dict] = {
     "English": {"sr_code": "en-US", "gtts_code": None},
     "Hindi":   {"sr_code": "hi-IN", "gtts_code": "hi"},
     "Telugu":  {"sr_code": "te-IN", "gtts_code": "te"},
@@ -26,7 +25,7 @@ def get_sr_code(language: str) -> str:
     return LANGUAGES.get(language, LANGUAGES[DEFAULT_LANGUAGE])["sr_code"]
 
 
-def get_gtts_code(language: str) -> Optional[str]:
+def get_gtts_code(language: str) -> str | None:
     return LANGUAGES.get(language, LANGUAGES[DEFAULT_LANGUAGE])["gtts_code"]
 
 

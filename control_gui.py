@@ -1,11 +1,24 @@
-import sys
 import os
-from PyQt6.QtWidgets import (QApplication, QMainWindow, QWidget, QVBoxLayout,
-                             QHBoxLayout, QPushButton, QLabel, QFrame,
-                             QScrollArea, QLineEdit, QMessageBox)
-from PyQt6.QtCore import Qt, QTimer, pyqtSignal, QObject
+import sys
+
+from PyQt6.QtCore import QObject, Qt, QTimer, pyqtSignal
 from PyQt6.QtGui import QFont
+from PyQt6.QtWidgets import (
+    QApplication,
+    QFrame,
+    QHBoxLayout,
+    QLabel,
+    QLineEdit,
+    QMainWindow,
+    QMessageBox,
+    QPushButton,
+    QScrollArea,
+    QVBoxLayout,
+    QWidget,
+)
+
 from os_tools import JaguarOSController
+
 
 # Signal class to handle communication between tools and GUI
 class JaguarSignals(QObject):

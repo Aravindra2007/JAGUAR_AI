@@ -7,29 +7,30 @@ try:
 except ImportError:
     pass
 
-from flask import Flask, render_template, request, jsonify, redirect, url_for
-from flask_login import login_required, current_user
+from flask import Flask, jsonify, render_template, request
+from flask_login import current_user, login_required
 from werkzeug.utils import secure_filename
 
-from router import CommandRouter
-from listener import VoiceListener
-from speaker import stop_speaking
-import state
-import languages
 import db
 import file_reader
+import languages
+import state
 from auth import init_auth
+from listener import VoiceListener
 from overlay import start_overlay
+from router import CommandRouter
+from speaker import stop_speaking
 
 # New autonomous-agent core (graceful when optional deps are missing)
 try:
     from jaguar_core import memory as jaguar_memory
     from jaguar_core import personality as jaguar_personality
     from jaguar_core.autonomous import (
-        run_autonomous_goal, get_job as get_autonomous_job,
-        list_jobs as list_autonomous_jobs,
         confirm_autonomous_action,
+        run_autonomous_goal,
     )
+    from jaguar_core.autonomous import get_job as get_autonomous_job
+    from jaguar_core.autonomous import list_jobs as list_autonomous_jobs
     JAGUAR_AUTONOMOUS_AVAILABLE = True
 except Exception as _e:  # pragma: no cover
     JAGUAR_AUTONOMOUS_AVAILABLE = False
@@ -82,9 +83,10 @@ listener.start()   # starts the background thread (mic stays idle until /start i
 # serves both UIs. Disable with JAGUAR_MOUNT_MOBILE_API=0.
 if os.getenv("JAGUAR_MOUNT_MOBILE_API", "0") == "1":
     try:
-        from api.router_bridge import attach_mobile_api
-        from api.mobile_api import app as _fastapi_app
         from werkzeug.middleware.dispatcher import DispatcherMiddleware
+
+        from api.mobile_api import app as _fastapi_app
+        from api.router_bridge import attach_mobile_api
         attach_mobile_api(app, _fastapi_app)
         if not isinstance(app.wsgi_app, DispatcherMiddleware):
             raise RuntimeError(

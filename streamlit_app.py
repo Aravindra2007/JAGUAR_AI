@@ -1,14 +1,15 @@
-import os
-import uuid
-import streamlit as st
 import base64
+import uuid
+from datetime import datetime
+
+import streamlit as st
 from streamlit_autorefresh import st_autorefresh
-from router import CommandRouter
-from listener import VoiceListener
+
 import agents
-import state
 import languages
-from datetime import datetime 
+import state
+from listener import VoiceListener
+from router import CommandRouter
 
 # ---------------------------------------------------------------
 # UI CONFIG

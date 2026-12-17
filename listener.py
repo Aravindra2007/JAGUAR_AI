@@ -1,12 +1,13 @@
 import re
 import threading
 import time
+
 import speech_recognition as sr
 
+import languages
+import state
 from router import CommandRouter
 from speaker import speak, stop_speaking
-import languages    
-import state
 
 CONFIRMATION_LISTEN_ATTEMPTS = 3
 

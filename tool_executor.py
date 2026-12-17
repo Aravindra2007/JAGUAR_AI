@@ -23,14 +23,14 @@ from __future__ import annotations
 import json
 import os
 import time
-from typing import Any, Dict, List, Optional, Tuple
+from typing import Any
 
+import state
+from action_authorization import requires_confirmation as action_requires_confirmation
 from commands import Commands
 from confirmations import build_envelope, format_prompt
 from observer import ObservationEngine
 from tools import TOOLS, invoke_tool, run_confirmed
-from action_authorization import requires_confirmation as action_requires_confirmation
-import state
 
 CONFIRMATION_TTL_SECONDS = 300
 
@@ -39,7 +39,7 @@ def _validate_tool_input(
     tool_name: str,
     tool_input: Any,
     allowed_tools: set,
-) -> Optional[str]:
+) -> str | None:
     if not isinstance(tool_name, str) or tool_name not in allowed_tools:
         return f"Tool '{tool_name}' is not allowed."
     if not isinstance(tool_input, dict):
@@ -90,9 +90,9 @@ class ToolExecutor:
     def __init__(
         self,
         workspace_dir: str = "",
-        allowlist: Optional[set] = None,
-        commands: Optional[Commands] = None,
-        user_id: Optional[str] = None,
+        allowlist: set | None = None,
+        commands: Commands | None = None,
+        user_id: str | None = None,
     ):
         self.workspace_dir = os.path.expanduser(workspace_dir or "~")
         self.user_id = str(user_id or state.get_current_user_id() or "")
@@ -109,7 +109,7 @@ class ToolExecutor:
     # Synchronous execution of a single tool_use block
     # ------------------------------------------------------------------
 
-    def execute(self, tool_name: str, tool_input: Dict[str, Any], tool_use_id: str = "") -> Dict[str, Any]:
+    def execute(self, tool_name: str, tool_input: dict[str, Any], tool_use_id: str = "") -> dict[str, Any]:
         """Run the wrapper for `tool_name` with the given input.
 
         Returns a dict shaped like either:
@@ -196,16 +196,16 @@ class ToolExecutor:
     # ------------------------------------------------------------------
 
     def execute_many(
-        self, blocks: List[Any]
-    ) -> Tuple[List[Dict[str, Any]], Optional[Dict[str, Any]]]:
+        self, blocks: list[Any]
+    ) -> tuple[list[dict[str, Any]], dict[str, Any] | None]:
         """Run every tool_use block in `blocks`.
 
         Returns (tool_result_content_blocks, confirmation_envelope_or_None).
         If any block requires confirmation, the agent loop should bail
         out with the envelope instead of looping further.
         """
-        results: List[Dict[str, Any]] = []
-        pending_envelope: Optional[Dict[str, Any]] = None
+        results: list[dict[str, Any]] = []
+        pending_envelope: dict[str, Any] | None = None
 
         for block in blocks:
             # Anthropic SDK returns blocks with `.type` attribute; but
@@ -268,7 +268,7 @@ class ToolExecutor:
         """Run (or cancel) the action the user approved/denied."""
         return self.execute_confirmed_result(token, decision)["text"]
 
-    def execute_confirmed_result(self, token: str, decision: str) -> Dict[str, Any]:
+    def execute_confirmed_result(self, token: str, decision: str) -> dict[str, Any]:
         """Resolve approval and return an explicit success flag for plans."""
         pending, expired = state.take_pending_confirmation(
             token,

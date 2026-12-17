@@ -1,14 +1,15 @@
 
 """Supabase Cloud Storage for Jaguar AI."""
 
+import mimetypes
 import os
 import uuid
-import mimetypes
 from pathlib import Path
 
 from dotenv import load_dotenv
-from supabase import create_client
 from werkzeug.utils import secure_filename
+
+from supabase import create_client
 
 load_dotenv()
 

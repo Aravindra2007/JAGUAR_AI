@@ -14,15 +14,12 @@ backend, while letting each user tune it once and forget about it.
 
 from __future__ import annotations
 
-from typing import Dict, Optional
-
 from jaguar_core import memory
-
 
 # Tone presets. Each one is a short paragraph the model is asked to
 # embody. They are intentionally short — long system prompts eat
 # tokens and don't measurably change behaviour for short replies.
-TONE_PRESETS: Dict[str, str] = {
+TONE_PRESETS: dict[str, str] = {
     "friendly": (
         "Speak warmly and with genuine enthusiasm, like a helpful "
         "friend who happens to know a lot. Use contractions, the "
@@ -47,7 +44,7 @@ TONE_PRESETS: Dict[str, str] = {
     ),
 }
 
-STYLE_PRESETS: Dict[str, str] = {
+STYLE_PRESETS: dict[str, str] = {
     "concise": "Keep replies tight - 1 to 3 sentences unless the user clearly wants more.",
     "detailed": "Give fuller answers with examples or short lists when helpful.",
 }
@@ -66,8 +63,8 @@ def _language_directive(language: str) -> str:
 def build_system_prompt(
     base_prompt: str = "",
     *,
-    preferences: Optional[Dict] = None,
-    agent_specialization: Optional[str] = None,
+    preferences: dict | None = None,
+    agent_specialization: str | None = None,
 ) -> str:
     """Compose the final system prompt from base + personality +
     agent specialization + language.
@@ -106,20 +103,20 @@ def build_system_prompt(
     return "\n\n".join(p for p in parts if p)
 
 
-def set_tone(tone: str) -> Dict:
+def set_tone(tone: str) -> dict:
     """Convenience: update the tone preference and return the new set."""
     return memory.update_preference("tone", tone)
 
 
-def set_style(style: str) -> Dict:
+def set_style(style: str) -> dict:
     return memory.update_preference("communication_style", style)
 
 
-def set_user_name(name: str) -> Dict:
+def set_user_name(name: str) -> dict:
     return memory.update_preference("name", name)
 
 
-def set_language(language: str) -> Dict:
+def set_language(language: str) -> dict:
     return memory.update_preference("language", language)
 
 

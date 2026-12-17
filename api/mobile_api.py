@@ -29,31 +29,33 @@ from __future__ import annotations
 import base64
 import io
 import os
+
+# Reuse existing LLM router + new core modules.
+import sys
 import tempfile
 import time
-from typing import Any, Dict, List, Optional
+from typing import Any
 
-from fastapi import Depends, FastAPI, HTTPException, UploadFile, File, Form
+from fastapi import Depends, FastAPI, File, Form, HTTPException, UploadFile
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 from pydantic import BaseModel, Field
 
-# Reuse existing LLM router + new core modules.
-import sys
 _HERE = os.path.dirname(os.path.abspath(__file__))
 _ROOT = os.path.dirname(_HERE)
 if _ROOT not in sys.path:
     sys.path.insert(0, _ROOT)
 
-from llm_client import ask, LLMError  # noqa: E402
-import agents  # noqa: E402
-import state  # noqa: E402
-import db  # noqa: E402
-from jaguar_core import memory, personality, planner  # noqa: E402
-from jaguar_core.autonomous import (  # noqa: E402
-    run_autonomous_goal, get_job, list_jobs, confirm_autonomous_action,
+import agents
+import db
+from jaguar_core import memory, personality
+from jaguar_core.autonomous import (
+    confirm_autonomous_action,
+    get_job,
+    list_jobs,
+    run_autonomous_goal,
 )
-
+from llm_client import LLMError, ask
 
 APP_NAME = "Jaguar AI Mobile API"
 APP_VERSION = "1.0.0"
@@ -63,7 +65,7 @@ _bearer_auth = HTTPBearer(auto_error=False)
 def _handle_chat(
     text: str,
     cfg: LLMConfig,
-    user: Dict[str, Any],
+    user: dict[str, Any],
     source: str = "mobile",
 ) -> ChatResponse:
     """Shared chat logic used by /chat and /voice so both go through the
@@ -82,7 +84,7 @@ def _handle_chat(
     if ctx:
         system_prompt += f"\n\n{ctx}"
 
-    messages: List[Dict[str, str]] = [{"role": "system", "content": system_prompt}]
+    messages: list[dict[str, str]] = [{"role": "system", "content": system_prompt}]
     messages.append({"role": "user", "content": text})
 
     t0 = time.time()
@@ -121,8 +123,8 @@ def _handle_chat(
 
 
 def _authenticated_user(
-    credentials: Optional[HTTPAuthorizationCredentials] = Depends(_bearer_auth),
-) -> Dict[str, Any]:
+    credentials: HTTPAuthorizationCredentials | None = Depends(_bearer_auth),
+) -> dict[str, Any]:
     if credentials is None or credentials.scheme.casefold() != "bearer":
         raise HTTPException(401, "A Firebase ID token is required.")
     try:
@@ -151,13 +153,13 @@ class LLMConfig(BaseModel):
     api_key: str = ""
     model: str = ""
     temperature: float = 0.7
-    ollama_host: Optional[str] = None
+    ollama_host: str | None = None
 
 
 class ChatRequest(BaseModel):
     text: str = Field(..., description="User's message.")
-    config: Optional[LLMConfig] = None
-    history: Optional[List[Dict[str, str]]] = None
+    config: LLMConfig | None = None
+    history: list[dict[str, str]] | None = None
 
 
 class ChatResponse(BaseModel):
@@ -169,7 +171,7 @@ class ChatResponse(BaseModel):
 
 class TaskRequest(BaseModel):
     goal: str = Field(..., description="High-level goal to plan + execute.")
-    config: Optional[LLMConfig] = None
+    config: LLMConfig | None = None
     background: bool = True
     headless_browser: bool = False
 
@@ -178,12 +180,12 @@ class TaskResponse(BaseModel):
     job_id: str
     goal: str
     status: str
-    plan: Optional[Dict[str, Any]] = None
-    report: Optional[Dict[str, Any]] = None
+    plan: dict[str, Any] | None = None
+    report: dict[str, Any] | None = None
     summary: str = ""
     progress: float = 0.0
-    error: Optional[str] = None
-    pending_confirmation: Optional[Dict[str, str]] = None
+    error: str | None = None
+    pending_confirmation: dict[str, str] | None = None
 
 
 class TaskConfirmationRequest(BaseModel):
@@ -200,13 +202,13 @@ class VoiceResponse(BaseModel):
 class RecallRequest(BaseModel):
     query: str
     top_k: int = 5
-    kind: Optional[str] = None
+    kind: str | None = None
 
 
 class RememberRequest(BaseModel):
     text: str
     kind: str = "project"
-    metadata: Dict[str, Any] = Field(default_factory=dict)
+    metadata: dict[str, Any] = Field(default_factory=dict)
     importance: float = 0.5
     approved: bool = False
 
@@ -217,17 +219,17 @@ class MemoryUpdateRequest(BaseModel):
 
 class RecallResponse(BaseModel):
     query: str
-    entries: List[Dict[str, Any]]
+    entries: list[dict[str, Any]]
 
 
 class PreferenceUpdate(BaseModel):
-    tone: Optional[str] = None
-    communication_style: Optional[str] = None
-    language: Optional[str] = None
-    name: Optional[str] = None
-    interests: Optional[List[str]] = None
-    default_search_engine: Optional[str] = None
-    wake_word: Optional[str] = None
+    tone: str | None = None
+    communication_style: str | None = None
+    language: str | None = None
+    name: str | None = None
+    interests: list[str] | None = None
+    default_search_engine: str | None = None
+    wake_word: str | None = None
 
 
 class TTSRequest(BaseModel):
@@ -294,7 +296,7 @@ def create_app() -> FastAPI:
 def register_routes(app: FastAPI) -> None:
 
     @app.get("/")
-    def root() -> Dict[str, Any]:
+    def root() -> dict[str, Any]:
         return {
             "service": APP_NAME,
             "version": APP_VERSION,
@@ -307,7 +309,7 @@ def register_routes(app: FastAPI) -> None:
         }
 
     @app.get("/health")
-    def health() -> Dict[str, Any]:
+    def health() -> dict[str, Any]:
         return {
             "status": "ok",
             "time": time.time(),
@@ -321,7 +323,7 @@ def register_routes(app: FastAPI) -> None:
     @app.post("/chat", response_model=ChatResponse)
     def chat(
         req: ChatRequest,
-        user: Dict[str, Any] = Depends(_authenticated_user),
+        user: dict[str, Any] = Depends(_authenticated_user),
     ) -> ChatResponse:
         text = (req.text or "").strip()
         if not text:
@@ -342,7 +344,7 @@ def register_routes(app: FastAPI) -> None:
     async def voice(
         audio: UploadFile = File(...),
         config: str = Form("{}"),
-        user: Dict[str, Any] = Depends(_authenticated_user),
+        user: dict[str, Any] = Depends(_authenticated_user),
     ) -> VoiceResponse:
         import json as _json
         try:
@@ -373,7 +375,7 @@ def register_routes(app: FastAPI) -> None:
     @app.post("/task", response_model=TaskResponse)
     def task(
         req: TaskRequest,
-        user: Dict[str, Any] = Depends(_authenticated_user),
+        user: dict[str, Any] = Depends(_authenticated_user),
     ) -> TaskResponse:
         cfg = req.config or LLMConfig()
         job = run_autonomous_goal(
@@ -398,7 +400,7 @@ def register_routes(app: FastAPI) -> None:
     @app.get("/task/{job_id}", response_model=TaskResponse)
     def task_status(
         job_id: str,
-        user: Dict[str, Any] = Depends(_authenticated_user),
+        user: dict[str, Any] = Depends(_authenticated_user),
     ) -> TaskResponse:
         job = get_job(job_id, user_id=str(user["id"]))
         if not job:
@@ -415,7 +417,7 @@ def register_routes(app: FastAPI) -> None:
     def task_confirm(
         job_id: str,
         req: TaskConfirmationRequest,
-        user: Dict[str, Any] = Depends(_authenticated_user),
+        user: dict[str, Any] = Depends(_authenticated_user),
     ) -> TaskResponse:
         job = confirm_autonomous_action(
             job_id,
@@ -436,8 +438,8 @@ def register_routes(app: FastAPI) -> None:
     @app.get("/tasks")
     def tasks_list(
         limit: int = 50,
-        user: Dict[str, Any] = Depends(_authenticated_user),
-    ) -> Dict[str, Any]:
+        user: dict[str, Any] = Depends(_authenticated_user),
+    ) -> dict[str, Any]:
         return {
             "jobs": [
                 j.to_dict()
@@ -452,7 +454,7 @@ def register_routes(app: FastAPI) -> None:
     @app.post("/memory/recall", response_model=RecallResponse)
     def recall(
         req: RecallRequest,
-        user: Dict[str, Any] = Depends(_authenticated_user),
+        user: dict[str, Any] = Depends(_authenticated_user),
     ) -> RecallResponse:
         try:
             entries = memory.recall(
@@ -473,8 +475,8 @@ def register_routes(app: FastAPI) -> None:
     @app.post("/memory/remember")
     def remember(
         payload: RememberRequest,
-        user: Dict[str, Any] = Depends(_authenticated_user),
-    ) -> Dict[str, Any]:
+        user: dict[str, Any] = Depends(_authenticated_user),
+    ) -> dict[str, Any]:
         if not payload.approved:
             raise HTTPException(400, "Explicit approval is required.")
         if not payload.text.strip():
@@ -497,10 +499,10 @@ def register_routes(app: FastAPI) -> None:
 
     @app.get("/memory")
     def memory_list(
-        kind: Optional[str] = None,
+        kind: str | None = None,
         limit: int = 100,
-        user: Dict[str, Any] = Depends(_authenticated_user),
-    ) -> Dict[str, Any]:
+        user: dict[str, Any] = Depends(_authenticated_user),
+    ) -> dict[str, Any]:
         try:
             entries = memory.list_memories(
                 user_id=str(user["id"]),
@@ -519,8 +521,8 @@ def register_routes(app: FastAPI) -> None:
     def memory_update(
         entry_id: str,
         payload: MemoryUpdateRequest,
-        user: Dict[str, Any] = Depends(_authenticated_user),
-    ) -> Dict[str, Any]:
+        user: dict[str, Any] = Depends(_authenticated_user),
+    ) -> dict[str, Any]:
         try:
             updated = memory.update_memory(
                 entry_id,
@@ -540,8 +542,8 @@ def register_routes(app: FastAPI) -> None:
     @app.delete("/memory/{entry_id}")
     def memory_delete(
         entry_id: str,
-        user: Dict[str, Any] = Depends(_authenticated_user),
-    ) -> Dict[str, Any]:
+        user: dict[str, Any] = Depends(_authenticated_user),
+    ) -> dict[str, Any]:
         try:
             if not memory.forget(entry_id, user_id=str(user["id"])):
                 raise HTTPException(404, "Memory not found.")
@@ -559,8 +561,8 @@ def register_routes(app: FastAPI) -> None:
 
     @app.get("/preferences")
     def prefs_get(
-        user: Dict[str, Any] = Depends(_authenticated_user),
-    ) -> Dict[str, Any]:
+        user: dict[str, Any] = Depends(_authenticated_user),
+    ) -> dict[str, Any]:
         try:
             return memory.get_preferences(user_id=str(user["id"]))
         except Exception as error:
@@ -571,8 +573,8 @@ def register_routes(app: FastAPI) -> None:
     @app.post("/preferences")
     def prefs_update(
         update: PreferenceUpdate,
-        user: Dict[str, Any] = Depends(_authenticated_user),
-    ) -> Dict[str, Any]:
+        user: dict[str, Any] = Depends(_authenticated_user),
+    ) -> dict[str, Any]:
         try:
             prefs = memory.get_preferences(user_id=str(user["id"]))
             for k, v in update.dict(exclude_none=True).items():
@@ -590,7 +592,7 @@ def register_routes(app: FastAPI) -> None:
     @app.post("/tts", response_model=TTSResponse)
     def tts(
         req: TTSRequest,
-        user: Dict[str, Any] = Depends(_authenticated_user),
+        user: dict[str, Any] = Depends(_authenticated_user),
     ) -> TTSResponse:
         text = (req.text or "").strip()
         if not text:
@@ -620,8 +622,9 @@ def _transcribe(audio_bytes: bytes) -> str:
     with a clear message so the endpoint stays usable when Whisper
     or ffmpeg isn't installed. Audio is decoded in memory."""
     try:
-        import numpy as np
         import subprocess
+
+        import numpy as np
         import whisper  # type: ignore
 
         decoded = subprocess.run(
@@ -653,8 +656,9 @@ def _synthesise_speech(text: str, language: str = "English"):
     pyttsx3 (writes a wav)."""
     # edge-tts (offline-friendly once installed, online-required at runtime)
     try:
-        import edge_tts  # type: ignore
         import asyncio
+
+        import edge_tts  # type: ignore
 
         async def _go():
             voice_map = {
@@ -683,6 +687,7 @@ def _synthesise_speech(text: str, language: str = "English"):
     # gTTS fallback
     try:
         from gtts import gTTS  # type: ignore
+
         from languages import get_gtts_code
         code = get_gtts_code(language) or "en"
         buf = io.BytesIO()
@@ -693,8 +698,8 @@ def _synthesise_speech(text: str, language: str = "English"):
 
     # pyttsx3 wav fallback
     try:
+
         import pyttsx3  # type: ignore
-        import wave
         engine = pyttsx3.init()
         with tempfile.NamedTemporaryFile(suffix=".wav", delete=False) as tf:
             tmp_path = tf.name

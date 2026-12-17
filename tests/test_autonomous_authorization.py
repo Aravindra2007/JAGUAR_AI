@@ -12,14 +12,15 @@ from action_authorization import (
     issue_action_grant,
     requires_confirmation,
 )
-from api.mobile_api import _authenticated_user, app as mobile_app
+from api.mobile_api import _authenticated_user
+from api.mobile_api import app as mobile_app
+from jaguar_core.automation.system import SystemResult
 from jaguar_core.autonomous import (
     confirm_autonomous_action,
     run_autonomous_goal,
 )
 from jaguar_core.executor import ExecutionReport, PlanExecutor
 from jaguar_core.planner import Plan, PlanStep
-from jaguar_core.automation.system import SystemResult
 from router import CommandRouter
 
 

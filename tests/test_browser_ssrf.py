@@ -39,9 +39,8 @@ class BrowserSSRFTests(unittest.TestCase):
                 _dns_record("8.8.8.8"),
                 _dns_record("10.0.0.12"),
             ],
-        ):
-            with self.assertRaisesRegex(ValueError, "Private"):
-                _resolve_public_addresses("rebind.example", 443)
+        ), self.assertRaisesRegex(ValueError, "Private"):
+            _resolve_public_addresses("rebind.example", 443)
 
     def test_connection_uses_validated_ip_and_rejects_rebinding(self):
         with (

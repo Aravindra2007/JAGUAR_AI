@@ -13,10 +13,9 @@ result the caller can log and continue from.
 
 from __future__ import annotations
 
-import json
 import time
 from dataclasses import dataclass, field
-from typing import Any, Dict, List, Optional
+from typing import Any
 
 from .public_proxy import PublicEgressProxy, validate_public_url
 
@@ -26,9 +25,9 @@ class BrowserResult:
     ok: bool
     action: str
     message: str
-    data: Dict[str, Any] = field(default_factory=dict)
+    data: dict[str, Any] = field(default_factory=dict)
 
-    def to_dict(self) -> Dict[str, Any]:
+    def to_dict(self) -> dict[str, Any]:
         return {
             "ok": self.ok,
             "action": self.action,
@@ -51,7 +50,7 @@ class BrowserAutomation:
     """A thin facade over Playwright. The browser is launched on first
     use and reused across calls."""
 
-    def __init__(self, headless: bool = False, user_data_dir: Optional[str] = None):
+    def __init__(self, headless: bool = False, user_data_dir: str | None = None):
         self.headless = headless
         if user_data_dir:
             raise ValueError("Persistent local browser profiles are disabled.")
@@ -195,14 +194,14 @@ class BrowserAutomation:
         except Exception as e:
             return BrowserResult(False, "click", f"Could not click '{selector_or_text}': {e}")
 
-    def fill_form(self, fields: Dict[str, str]) -> BrowserResult:
+    def fill_form(self, fields: dict[str, str]) -> BrowserResult:
         """Fill a dict of {selector_or_label: value} on the current page."""
         page = self._ensure_page()
         if page is None:
             return BrowserResult(False, "fill_form",
                                  "Playwright not available - cannot fill forms reliably.")
-        filled: List[str] = []
-        failed: List[str] = []
+        filled: list[str] = []
+        failed: list[str] = []
         for selector, value in (fields or {}).items():
             try:
                 el = page.locator(selector).first
@@ -221,7 +220,7 @@ class BrowserAutomation:
             {"filled": filled, "failed": failed},
         )
 
-    def type_text(self, text: str, selector: Optional[str] = None) -> BrowserResult:
+    def type_text(self, text: str, selector: str | None = None) -> BrowserResult:
         page = self._ensure_page()
         if page is None:
             return BrowserResult(False, "type", "Playwright not available.")
@@ -289,10 +288,10 @@ class BrowserAutomation:
         page = self._ensure_page()
         if page is None:
             return BrowserResult(True, "search_jobs_linkedin",
-                                 f"Opened LinkedIn jobs search in system browser.",
+                                 "Opened LinkedIn jobs search in system browser.",
                                  {"query": query, "location": location, "jobs": []})
 
-        jobs: List[Dict[str, Any]] = []
+        jobs: list[dict[str, Any]] = []
         try:
             page.wait_for_timeout(2500)
             cards = page.locator(".job-card-container, .base-card, .jobs-search-results__list-item")
@@ -325,7 +324,7 @@ class BrowserAutomation:
                              f"Found {len(jobs)} job card(s) on LinkedIn.",
                              {"query": query, "location": location, "jobs": jobs})
 
-    def apply_to_listing(self, job: Dict[str, Any], answers: Dict[str, str]) -> BrowserResult:
+    def apply_to_listing(self, job: dict[str, Any], answers: dict[str, str]) -> BrowserResult:
         """Best-effort 'apply' to a single LinkedIn-style job listing.
 
         Real LinkedIn Easy Apply flows require login and a multi-step

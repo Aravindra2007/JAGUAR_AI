@@ -1,8 +1,8 @@
 
+import logging
 import threading
 import time
 import webbrowser
-import logging
 
 import reminder_manager
 from app import app

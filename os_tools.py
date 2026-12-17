@@ -1,10 +1,11 @@
-import os
-import subprocess
-import shutil
 import ctypes
-import pyautogui
-import psutil
+import os
+import shutil
+import subprocess
 from pathlib import Path
+
+import psutil
+
 
 class JaguarOSController:
     """Handles the actual execution of OS-level commands."""

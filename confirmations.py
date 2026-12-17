@@ -11,10 +11,10 @@ Both UI surfaces key off `is_envelope(value)` so they can branch.
 from __future__ import annotations
 
 import uuid
-from typing import Any, Dict, Optional
+from typing import Any
 
 
-def build_envelope(tool_name: str, tool_input: Dict[str, Any], prompt: str) -> Dict[str, Any]:
+def build_envelope(tool_name: str, tool_input: dict[str, Any], prompt: str) -> dict[str, Any]:
     """Wrap a pending action in the standard envelope shape."""
     return {
         "type": "needs_confirmation",
@@ -32,7 +32,7 @@ def is_envelope(value: Any) -> bool:
     return isinstance(value, dict) and value.get("type") == "needs_confirmation"
 
 
-def format_prompt(tool_name: str, tool_input: Dict[str, Any]) -> str:
+def format_prompt(tool_name: str, tool_input: dict[str, Any]) -> str:
     """Produce the human-readable prompt shown when the action needs approval.
 
     Keeps wording consistent across the Streamlit expander and the
@@ -58,7 +58,7 @@ def format_prompt(tool_name: str, tool_input: Dict[str, Any]) -> str:
     return f"Run tool '{tool_name}'?"
 
 
-def confirmation_token(envelope: Dict[str, Any]) -> Optional[str]:
+def confirmation_token(envelope: dict[str, Any]) -> str | None:
     """Convenience extractor for the token from an envelope dict."""
     if not is_envelope(envelope):
         return None

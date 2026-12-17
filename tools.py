@@ -28,8 +28,7 @@ import time
 import webbrowser
 from collections import namedtuple
 from datetime import datetime
-from typing import Any, Dict, List, Optional
-
+from typing import Any
 
 # ---------------------------------
 # Outcome + constants
@@ -488,8 +487,8 @@ def close_app(workspace_dir: str = "") -> ToolOutcome:
 
 def desktop_click(
     target_text: str = "",
-    x: Optional[int] = None,
-    y: Optional[int] = None,
+    x: int | None = None,
+    y: int | None = None,
     button: str = "left",
     workspace_dir: str = "",
 ) -> ToolOutcome:
@@ -552,7 +551,7 @@ def desktop_press(key: str, workspace_dir: str = "") -> ToolOutcome:
     )
 
 
-def desktop_hotkey(keys: List[str], workspace_dir: str = "") -> ToolOutcome:
+def desktop_hotkey(keys: list[str], workspace_dir: str = "") -> ToolOutcome:
     if not isinstance(keys, list) or not 2 <= len(keys) <= 4:
         return ToolOutcome("A keyboard shortcut must contain 2 to 4 keys.", False, None, False)
     normalized = [_normalize_desktop_key(key) for key in keys]
@@ -650,7 +649,7 @@ def _find_screen_text(target_text: str) -> tuple[int, int]:
 # Tool catalog (Anthropic Messages API format)
 # ---------------------------------
 
-TOOLS: List[Dict[str, Any]] = [
+TOOLS: list[dict[str, Any]] = [
     {
         "name": "open_application",
         "description": (
@@ -946,7 +945,7 @@ TOOLS: List[Dict[str, Any]] = [
 # Maps tool name -> callable returning a ToolOutcome. Each callable
 # takes (tool_input: dict, workspace_dir: str).
 
-def _invoke(tool_name: str, tool_input: Dict[str, Any], workspace_dir: str) -> ToolOutcome:
+def _invoke(tool_name: str, tool_input: dict[str, Any], workspace_dir: str) -> ToolOutcome:
     handlers = {
         "open_application":   lambda i: open_application(i.get("name", ""), workspace_dir),
         "open_website":      lambda i: open_website(i.get("url_or_alias", ""), workspace_dir),
@@ -986,10 +985,10 @@ def _invoke(tool_name: str, tool_input: Dict[str, Any], workspace_dir: str) -> T
 
 def run_confirmed(
     tool_name: str,
-    tool_input: Dict[str, Any],
+    tool_input: dict[str, Any],
     workspace_dir: str,
     user_id: str = "",
-) -> Dict[str, Any]:
+) -> dict[str, Any]:
     """Perform the actual side effect of an authorized tool action.
 
     `tool_input` MUST match the validated tool request. User-owned reminders
@@ -1220,6 +1219,6 @@ def run_confirmed(
     return {"success": False, "text": f"Unknown tool: {tool_name}"}
 
 
-def invoke_tool(tool_name: str, tool_input: Dict[str, Any], workspace_dir: str) -> ToolOutcome:
+def invoke_tool(tool_name: str, tool_input: dict[str, Any], workspace_dir: str) -> ToolOutcome:
     """Public dispatch entry point used by the executor."""
     return _invoke(tool_name, tool_input, workspace_dir)

@@ -36,9 +36,10 @@ def create_app():
 
     if os.getenv("JAGUAR_MOUNT_MOBILE_API", "0") == "1":
         try:
-            from api.router_bridge import attach_mobile_api
-            from api.mobile_api import app as fastapi_app
             from werkzeug.middleware.dispatcher import DispatcherMiddleware
+
+            from api.mobile_api import app as fastapi_app
+            from api.router_bridge import attach_mobile_api
             attach_mobile_api(flask_app, fastapi_app)
             if not isinstance(flask_app.wsgi_app, DispatcherMiddleware):
                 raise RuntimeError(

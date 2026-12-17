@@ -1,5 +1,7 @@
+from typing import Any
+
 import spacy
-from typing import Dict, Any
+
 
 class JaguarNLU:
     def __init__(self):
@@ -40,7 +42,7 @@ class JaguarNLU:
                 return intent
         return "UNKNOWN_INTENT"
 
-    def extract_slots(self, text: str) -> Dict[str, Any]:
+    def extract_slots(self, text: str) -> dict[str, Any]:
         """Extract entities (dates, numbers, locations)."""
         if self.nlp is None:
             return {}
@@ -53,7 +55,7 @@ class JaguarNLU:
 
         return slots
 
-    def parse(self, user_input: str) -> Dict[str, Any]:
+    def parse(self, user_input: str) -> dict[str, Any]:
         """The main pipeline."""
         clean_text = self.preprocess(user_input)
         intent = self.get_intent(clean_text)
