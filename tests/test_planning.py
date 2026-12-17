@@ -149,7 +149,7 @@ class PlanExecutionTests(unittest.TestCase):
 
         result = resume_plan(result["envelope"]["token"], "yes", self.executor)
         self.assertTrue(result["success"])
-        self.assertEqual(result["continuation"]["provider"], "OpenAI")
+        self.assertEqual(result["continuation"]["provider"], "Gemini")
         self.assertTrue(os.path.isfile(os.path.join(self.temp_dir.name, "settings.ini")))
         self.assertTrue(os.path.isfile(os.path.join(self.temp_dir.name, "config.toml")))
         self.assertEqual(
