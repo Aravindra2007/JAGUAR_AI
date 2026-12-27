@@ -85,6 +85,33 @@ class DesktopToolTests(unittest.TestCase):
         self.assertIn("more than one", result["text"])
         pyautogui.click.assert_not_called()
 
+    def test_desktop_actions_handle_errors_with_mocked_pyautogui(self):
+        cases = (
+            ("close_app", {}, "hotkey", OSError("OS error")),
+            ("desktop_click", {"x": 10, "y": 10}, "click", RuntimeError("runtime error")),
+            ("desktop_type", {"text": "Hello"}, "write", ValueError("value error")),
+            ("desktop_press", {"key": "enter"}, "press", TypeError("type error")),
+            (
+                "desktop_hotkey",
+                {"keys": ["ctrl", "f"]},
+                "hotkey",
+                RuntimeError("runtime error"),
+            ),
+        )
+
+        for tool_name, tool_input, action, error in cases:
+            with self.subTest(tool_name=tool_name):
+                pyautogui = Mock()
+                pyautogui.size.return_value = (800, 600)
+                getattr(pyautogui, action).side_effect = error
+                with patch.dict(sys.modules, {"pyautogui": pyautogui}), patch(
+                    "tools.time.sleep"
+                ):
+                    result = run_confirmed(tool_name, tool_input, "")
+
+                self.assertFalse(result["success"])
+                self.assertIn(str(error), result["text"])
+
     def test_router_preserves_typed_text_and_resolves_button_label(self):
         router = CommandRouter()
         executor = Mock()

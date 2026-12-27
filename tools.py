@@ -30,6 +30,17 @@ from collections import namedtuple
 from datetime import datetime
 from typing import Any
 
+_DESKTOP_AUTOMATION_ERRORS = (OSError, ValueError, TypeError, RuntimeError)
+try:
+    from pyautogui import PyAutoGUIException as _PyAutoGUIException
+except ImportError:
+    pass
+else:
+    if isinstance(_PyAutoGUIException, type) and issubclass(
+        _PyAutoGUIException, Exception
+    ):
+        _DESKTOP_AUTOMATION_ERRORS += (_PyAutoGUIException,)
+
 # ---------------------------------
 # Outcome + constants
 # ---------------------------------
@@ -42,8 +53,15 @@ ToolOutcome = namedtuple(
 
 
 SHELL_ALLOWLIST = {
-    "whoami", "date", "time", "tasklist", "systeminfo", "where",
-    "hostname", "ipconfig", "echo",
+    "whoami",
+    "date",
+    "time",
+    "tasklist",
+    "systeminfo",
+    "where",
+    "hostname",
+    "ipconfig",
+    "echo",
 }
 
 # Friendly aliases -> real executable names. Mirrors the keyword
@@ -55,7 +73,7 @@ APP_ALIASES = {
     "calc": "calc",
     "paint": "mspaint",
     "mspaint": "mspaint",
-    "vscode": "code",   
+    "vscode": "code",
     "code": "code",
     "vs code": "code",
     "command prompt": "cmd",
@@ -89,9 +107,26 @@ DESKTOP_KEYS = {
     *(chr(code) for code in range(ord("a"), ord("z") + 1)),
     *(str(number) for number in range(10)),
     *(f"f{number}" for number in range(1, 13)),
-    "alt", "backspace", "capslock", "ctrl", "delete", "down", "end",
-    "enter", "esc", "home", "insert", "left", "pagedown", "pageup",
-    "right", "shift", "space", "tab", "up", "win",
+    "alt",
+    "backspace",
+    "capslock",
+    "ctrl",
+    "delete",
+    "down",
+    "end",
+    "enter",
+    "esc",
+    "home",
+    "insert",
+    "left",
+    "pagedown",
+    "pageup",
+    "right",
+    "shift",
+    "space",
+    "tab",
+    "up",
+    "win",
 }
 
 # Only allow shell commands composed of these characters. Blocks
@@ -103,6 +138,7 @@ _SAFE_SHELL_RX = re.compile(r"^[A-Za-z0-9 _./:\\-]+$")
 # ---------------------------------
 # Helpers
 # ---------------------------------
+
 
 def _resolve_under_workspace(workspace_dir: str, path: str) -> str:
     """Resolve `path` (absolute or relative) into an absolute path and
@@ -137,7 +173,9 @@ def _format_dir_listing(abs_path: str) -> str:
             try:
                 stat = entry.stat(follow_symlinks=False)
                 size = stat.st_size
-                modified = datetime.fromtimestamp(stat.st_mtime).strftime("%Y-%m-%d %H:%M")
+                modified = datetime.fromtimestamp(stat.st_mtime).strftime(
+                    "%Y-%m-%d %H:%M"
+                )
             except OSError:
                 size = "?"
                 modified = "?"
@@ -181,6 +219,7 @@ def _shell_process_args(command: str) -> list:
 # Tool wrappers
 # ---------------------------------
 
+
 def open_application(name: str, workspace_dir: str = "") -> ToolOutcome:
     """Launch a desktop application by friendly alias."""
     key = (name or "").strip().lower()
@@ -210,7 +249,8 @@ def open_website(url_or_alias: str, workspace_dir: str = "") -> ToolOutcome:
     return ToolOutcome(
         text=(
             "That site isn't on the allowlist. Allowed: "
-            + ", ".join(sorted(WEBSITE_ALLOWLIST)) + "."
+            + ", ".join(sorted(WEBSITE_ALLOWLIST))
+            + "."
         ),
         mutating=False,
         confirmation_prompt=None,
@@ -234,7 +274,9 @@ def list_directory(path: str, workspace_dir: str) -> ToolOutcome:
         try:
             abs_path = _resolve_under_workspace(workspace_dir, path)
         except ValueError as e:
-            return ToolOutcome(text=str(e), mutating=False, confirmation_prompt=None, success=False)
+            return ToolOutcome(
+                text=str(e), mutating=False, confirmation_prompt=None, success=False
+            )
 
     if not os.path.isdir(abs_path):
         return ToolOutcome(
@@ -251,7 +293,12 @@ def list_directory(path: str, workspace_dir: str) -> ToolOutcome:
             confirmation_prompt=None,
         )
     except OSError as e:
-        return ToolOutcome(text=f"Could not list directory: {e}", mutating=False, confirmation_prompt=None, success=False)
+        return ToolOutcome(
+            text=f"Could not list directory: {e}",
+            mutating=False,
+            confirmation_prompt=None,
+            success=False,
+        )
 
 
 def get_current_directory() -> ToolOutcome:
@@ -280,7 +327,9 @@ def read_file(path: str, workspace_dir: str) -> ToolOutcome:
     try:
         abs_path = _resolve_under_workspace(workspace_dir, path)
     except ValueError as e:
-        return ToolOutcome(text=str(e), mutating=False, confirmation_prompt=None, success=False)
+        return ToolOutcome(
+            text=str(e), mutating=False, confirmation_prompt=None, success=False
+        )
 
     if not os.path.isfile(abs_path):
         return ToolOutcome(
@@ -292,6 +341,7 @@ def read_file(path: str, workspace_dir: str) -> ToolOutcome:
 
     extension = os.path.splitext(abs_path)[1].lower()
     import file_reader
+
     reader_extensions = (
         file_reader.PDF_EXTENSIONS
         | file_reader.DOCX_EXTENSIONS
@@ -299,13 +349,15 @@ def read_file(path: str, workspace_dir: str) -> ToolOutcome:
     )
     if extension in reader_extensions:
         content = file_reader.extract_text(abs_path)
-        if content.startswith((
-            "(Could not",
-            "(PDF reading requires",
-            "(Word reading requires",
-            "(Image received.",
-            "(No extractable text found in this PDF.",
-        )):
+        if content.startswith(
+            (
+                "(Could not",
+                "(PDF reading requires",
+                "(Word reading requires",
+                "(Image received.",
+                "(No extractable text found in this PDF.",
+            )
+        ):
             return ToolOutcome(
                 text=content,
                 mutating=False,
@@ -317,7 +369,12 @@ def read_file(path: str, workspace_dir: str) -> ToolOutcome:
             with open(abs_path, "r", encoding="utf-8", errors="replace") as fh:
                 content = fh.read(WORKSPACE_MAX_READ_CHARS)
         except OSError as e:
-            return ToolOutcome(text=f"Could not read file: {e}", mutating=False, confirmation_prompt=None, success=False)
+            return ToolOutcome(
+                text=f"Could not read file: {e}",
+                mutating=False,
+                confirmation_prompt=None,
+                success=False,
+            )
     content = content or ""
     if len(content) > WORKSPACE_MAX_READ_CHARS:
         content += "\n\n[...truncated]"
@@ -337,7 +394,9 @@ def write_file(path: str, content: str, workspace_dir: str) -> ToolOutcome:
     try:
         abs_path = _resolve_under_workspace(workspace_dir, path)
     except ValueError as e:
-        return ToolOutcome(text=str(e), mutating=False, confirmation_prompt=None, success=False)
+        return ToolOutcome(
+            text=str(e), mutating=False, confirmation_prompt=None, success=False
+        )
 
     if os.path.lexists(abs_path):
         return ToolOutcome(
@@ -383,7 +442,9 @@ def create_folder(path: str, workspace_dir: str) -> ToolOutcome:
         return ToolOutcome(f"{abs_path} already exists.", False, None, False)
     parent = os.path.dirname(abs_path)
     if not os.path.isdir(parent):
-        return ToolOutcome(f"Parent directory does not exist: {parent}", False, None, False)
+        return ToolOutcome(
+            f"Parent directory does not exist: {parent}", False, None, False
+        )
     return ToolOutcome(
         f"Will create folder {abs_path}.",
         True,
@@ -407,7 +468,9 @@ def open_folder(path: str, workspace_dir: str) -> ToolOutcome:
     )
 
 
-def set_reminder(message: str, fire_at_iso: str, workspace_dir: str = "") -> ToolOutcome:
+def set_reminder(
+    message: str, fire_at_iso: str, workspace_dir: str = ""
+) -> ToolOutcome:
     """Mutating: schedule a reminder after user approval."""
     message = (message or "").strip()
     if not message:
@@ -503,7 +566,9 @@ def desktop_click(
     if (x is None) != (y is None):
         return ToolOutcome("Both x and y coordinates are required.", False, None, False)
     if button not in {"left", "right", "middle"}:
-        return ToolOutcome("Mouse button must be left, right, or middle.", False, None, False)
+        return ToolOutcome(
+            "Mouse button must be left, right, or middle.", False, None, False
+        )
 
     if target_text:
         prompt = f"Click the visible screen text '{target_text}'?"
@@ -553,7 +618,9 @@ def desktop_press(key: str, workspace_dir: str = "") -> ToolOutcome:
 
 def desktop_hotkey(keys: list[str], workspace_dir: str = "") -> ToolOutcome:
     if not isinstance(keys, list) or not 2 <= len(keys) <= 4:
-        return ToolOutcome("A keyboard shortcut must contain 2 to 4 keys.", False, None, False)
+        return ToolOutcome(
+            "A keyboard shortcut must contain 2 to 4 keys.", False, None, False
+        )
     normalized = [_normalize_desktop_key(key) for key in keys]
     invalid = [key for key in normalized if key not in DESKTOP_KEYS]
     if invalid:
@@ -616,18 +683,20 @@ def _find_screen_text(target_text: str) -> tuple[int, int]:
             detected["par_num"][index],
             detected["line_num"][index],
         )
-        lines.setdefault(line_key, []).append((
-            word,
-            int(detected["left"][index]),
-            int(detected["top"][index]),
-            int(detected["width"][index]),
-            int(detected["height"][index]),
-        ))
+        lines.setdefault(line_key, []).append(
+            (
+                word,
+                int(detected["left"][index]),
+                int(detected["top"][index]),
+                int(detected["width"][index]),
+                int(detected["height"][index]),
+            )
+        )
 
     matches = []
     for words in lines.values():
         for start in range(len(words) - len(target_words) + 1):
-            selection = words[start:start + len(target_words)]
+            selection = words[start : start + len(target_words)]
             if [word[0] for word in selection] != target_words:
                 continue
             left = min(word[1] for word in selection)
@@ -876,7 +945,10 @@ TOOLS: list[dict[str, Any]] = [
                     "type": "string",
                     "description": "Visible text to locate and click.",
                 },
-                "x": {"type": "integer", "description": "Horizontal screen coordinate."},
+                "x": {
+                    "type": "integer",
+                    "description": "Horizontal screen coordinate.",
+                },
                 "y": {"type": "integer", "description": "Vertical screen coordinate."},
                 "button": {
                     "type": "string",
@@ -945,29 +1017,42 @@ TOOLS: list[dict[str, Any]] = [
 # Maps tool name -> callable returning a ToolOutcome. Each callable
 # takes (tool_input: dict, workspace_dir: str).
 
-def _invoke(tool_name: str, tool_input: dict[str, Any], workspace_dir: str) -> ToolOutcome:
+
+def _invoke(
+    tool_name: str, tool_input: dict[str, Any], workspace_dir: str
+) -> ToolOutcome:
     handlers = {
-        "open_application":   lambda i: open_application(i.get("name", ""), workspace_dir),
-        "open_website":      lambda i: open_website(i.get("url_or_alias", ""), workspace_dir),
-        "list_directory":    lambda i: list_directory(i.get("path", "."), workspace_dir),
+        "open_application": lambda i: open_application(
+            i.get("name", ""), workspace_dir
+        ),
+        "open_website": lambda i: open_website(
+            i.get("url_or_alias", ""), workspace_dir
+        ),
+        "list_directory": lambda i: list_directory(i.get("path", "."), workspace_dir),
         "get_current_directory": lambda i: get_current_directory(),
-        "read_file":         lambda i: read_file(i.get("path", ""), workspace_dir),
-        "create_folder":    lambda i: create_folder(i.get("path", ""), workspace_dir),
-        "open_folder":      lambda i: open_folder(i.get("path", ""), workspace_dir),
-        "write_file":        lambda i: write_file(i.get("path", ""), i.get("content", ""), workspace_dir),
-        "set_reminder":      lambda i: set_reminder(i.get("message", ""), i.get("fire_at_iso", ""), workspace_dir),
-        "run_shell_command": lambda i: run_shell_command(i.get("command", ""), workspace_dir),
-        "close_app":         lambda i: close_app(workspace_dir),
-        "desktop_click":     lambda i: desktop_click(
+        "read_file": lambda i: read_file(i.get("path", ""), workspace_dir),
+        "create_folder": lambda i: create_folder(i.get("path", ""), workspace_dir),
+        "open_folder": lambda i: open_folder(i.get("path", ""), workspace_dir),
+        "write_file": lambda i: write_file(
+            i.get("path", ""), i.get("content", ""), workspace_dir
+        ),
+        "set_reminder": lambda i: set_reminder(
+            i.get("message", ""), i.get("fire_at_iso", ""), workspace_dir
+        ),
+        "run_shell_command": lambda i: run_shell_command(
+            i.get("command", ""), workspace_dir
+        ),
+        "close_app": lambda i: close_app(workspace_dir),
+        "desktop_click": lambda i: desktop_click(
             i.get("target_text", ""),
             i.get("x"),
             i.get("y"),
             i.get("button", "left"),
             workspace_dir,
         ),
-        "desktop_type":      lambda i: desktop_type(i.get("text", ""), workspace_dir),
-        "desktop_press":     lambda i: desktop_press(i.get("key", ""), workspace_dir),
-        "desktop_hotkey":    lambda i: desktop_hotkey(i.get("keys", []), workspace_dir),
+        "desktop_type": lambda i: desktop_type(i.get("text", ""), workspace_dir),
+        "desktop_press": lambda i: desktop_press(i.get("key", ""), workspace_dir),
+        "desktop_hotkey": lambda i: desktop_hotkey(i.get("keys", []), workspace_dir),
     }
     handler = handlers.get(tool_name)
     if handler is None:
@@ -982,6 +1067,7 @@ def _invoke(tool_name: str, tool_input: dict[str, Any], workspace_dir: str) -> T
 # ---------------------------------
 # Side-effect runners (called only after user confirms)
 # ---------------------------------
+
 
 def run_confirmed(
     tool_name: str,
@@ -1002,6 +1088,7 @@ def run_confirmed(
             return {"success": False, "text": f"I don't know how to open '{key}'."}
         try:
             import subprocess
+
             process = subprocess.Popen([alias])
         except OSError as error:
             return {"success": False, "text": f"Could not launch {key}: {error}"}
@@ -1022,21 +1109,33 @@ def run_confirmed(
 
     if tool_name == "create_folder":
         try:
-            abs_path = _resolve_under_workspace(workspace_dir, tool_input.get("path", ""))
+            abs_path = _resolve_under_workspace(
+                workspace_dir, tool_input.get("path", "")
+            )
             os.mkdir(abs_path)
         except (OSError, ValueError) as e:
             return {"success": False, "text": f"Could not create folder: {e}"}
-        return {"success": True, "text": f"Created folder {abs_path}.", "data": {"path": abs_path}}
+        return {
+            "success": True,
+            "text": f"Created folder {abs_path}.",
+            "data": {"path": abs_path},
+        }
 
     if tool_name == "open_folder":
         try:
-            abs_path = _resolve_under_workspace(workspace_dir, tool_input.get("path", ""))
+            abs_path = _resolve_under_workspace(
+                workspace_dir, tool_input.get("path", "")
+            )
             if not os.path.isdir(abs_path):
                 return {"success": False, "text": f"{abs_path} is not a directory."}
             os.startfile(abs_path)
         except (OSError, ValueError, AttributeError) as e:
             return {"success": False, "text": f"Could not open folder: {e}"}
-        return {"success": True, "text": f"Opened folder {abs_path}.", "data": {"path": abs_path}}
+        return {
+            "success": True,
+            "text": f"Opened folder {abs_path}.",
+            "data": {"path": abs_path},
+        }
 
     if tool_name == "write_file":
         path = tool_input.get("path", "")
@@ -1099,9 +1198,9 @@ def run_confirmed(
                 "text": "command not in allowlist, please run it manually.",
             }
         try:
-            import subprocess
             completed = subprocess.run(
                 _shell_process_args(command),
+                check=False,
                 shell=False,
                 capture_output=True,
                 text=True,
@@ -1125,28 +1224,36 @@ def run_confirmed(
                 "data": {"returncode": completed.returncode, "output": output},
             }
         except subprocess.TimeoutExpired:
-            return {"success": False, "text": f"`{command}` timed out after 15 seconds."}
-        except Exception as e:
+            return {
+                "success": False,
+                "text": f"`{command}` timed out after 15 seconds.",
+            }
+        except (OSError, subprocess.SubprocessError, ValueError) as e:
             return {"success": False, "text": f"`{command}` failed: {e}"}
 
     if tool_name == "close_app":
         try:
             import pyautogui
+
             time.sleep(0.5)
             pyautogui.hotkey("alt", "f4")
             return {"success": True, "text": "Sent Alt+F4 to the active window."}
-        except Exception as e:
+        except _DESKTOP_AUTOMATION_ERRORS as e:
             return {"success": False, "text": f"Could not send Alt+F4: {e}"}
 
     if tool_name == "desktop_click":
         try:
             import pyautogui
+
             target_text = (tool_input.get("target_text") or "").strip()
             x = tool_input.get("x")
             y = tool_input.get("y")
             button = tool_input.get("button", "left")
             if button not in {"left", "right", "middle"}:
-                return {"success": False, "text": "Mouse button must be left, right, or middle."}
+                return {
+                    "success": False,
+                    "text": "Mouse button must be left, right, or middle.",
+                }
             if target_text:
                 if x is not None or y is not None:
                     return {
@@ -1171,7 +1278,7 @@ def run_confirmed(
                 "text": f"Clicked at ({int(x)}, {int(y)}).",
                 "data": {"x": int(x), "y": int(y), "button": button},
             }
-        except Exception as error:
+        except _DESKTOP_AUTOMATION_ERRORS as error:
             return {"success": False, "text": f"Could not click the desktop: {error}"}
 
     if tool_name == "desktop_type":
@@ -1185,9 +1292,10 @@ def run_confirmed(
             }
         try:
             import pyautogui
+
             pyautogui.write(text, interval=0.02)
             return {"success": True, "text": f"Typed {len(text)} characters."}
-        except Exception as error:
+        except _DESKTOP_AUTOMATION_ERRORS as error:
             return {"success": False, "text": f"Could not type text: {error}"}
 
     if tool_name == "desktop_press":
@@ -1196,29 +1304,39 @@ def run_confirmed(
             return {"success": False, "text": f"Unsupported keyboard key: {key!r}."}
         try:
             import pyautogui
+
             pyautogui.press(key)
             return {"success": True, "text": f"Pressed {key}."}
-        except Exception as error:
+        except _DESKTOP_AUTOMATION_ERRORS as error:
             return {"success": False, "text": f"Could not press {key}: {error}"}
 
     if tool_name == "desktop_hotkey":
         keys = tool_input.get("keys", [])
         if not isinstance(keys, list) or not 2 <= len(keys) <= 4:
-            return {"success": False, "text": "A keyboard shortcut must contain 2 to 4 keys."}
+            return {
+                "success": False,
+                "text": "A keyboard shortcut must contain 2 to 4 keys.",
+            }
         keys = [_normalize_desktop_key(key) for key in keys]
         invalid = [key for key in keys if key not in DESKTOP_KEYS]
         if invalid:
-            return {"success": False, "text": f"Unsupported keyboard key: {invalid[0]!r}."}
+            return {
+                "success": False,
+                "text": f"Unsupported keyboard key: {invalid[0]!r}.",
+            }
         try:
             import pyautogui
+
             pyautogui.hotkey(*keys)
             return {"success": True, "text": f"Pressed {'+'.join(keys)}."}
-        except Exception as error:
+        except _DESKTOP_AUTOMATION_ERRORS as error:
             return {"success": False, "text": f"Could not press shortcut: {error}"}
 
     return {"success": False, "text": f"Unknown tool: {tool_name}"}
 
 
-def invoke_tool(tool_name: str, tool_input: dict[str, Any], workspace_dir: str) -> ToolOutcome:
+def invoke_tool(
+    tool_name: str, tool_input: dict[str, Any], workspace_dir: str
+) -> ToolOutcome:
     """Public dispatch entry point used by the executor."""
     return _invoke(tool_name, tool_input, workspace_dir)
