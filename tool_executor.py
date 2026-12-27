@@ -75,11 +75,9 @@ def _validate_tool_input(
     for key, value in tool_input.items():
         expected = properties[key].get("type")
         expected_type = python_types.get(expected)
-        if expected_type is not None:
-            if not isinstance(value, expected_type) or (
-                expected in {"integer", "number"} and isinstance(value, bool)
-            ):
-                return f"Tool input '{key}' must be {expected}."
+        if expected_type is not None and not isinstance(value, expected_type):
+            expected in {"integer", "number"} and isinstance(value, bool)
+        return f"Tool input '{key}' must be {expected}."
 
     return None
 
@@ -96,9 +94,11 @@ class ToolExecutor:
     ):
         self.workspace_dir = os.path.expanduser(workspace_dir or "~")
         self.user_id = str(user_id or state.get_current_user_id() or "")
-        self.allowlist = set(allowlist) if allowlist is not None else {
-            tool["name"] for tool in TOOLS
-        }
+        self.allowlist = (
+            set(allowlist)
+            if allowlist is not None
+            else {tool["name"] for tool in TOOLS}
+        )
         self.commands = commands if commands is not None else Commands()
         self.observer = ObservationEngine(
             self.workspace_dir,
@@ -109,7 +109,9 @@ class ToolExecutor:
     # Synchronous execution of a single tool_use block
     # ------------------------------------------------------------------
 
-    def execute(self, tool_name: str, tool_input: dict[str, Any], tool_use_id: str = "") -> dict[str, Any]:
+    def execute(
+        self, tool_name: str, tool_input: dict[str, Any], tool_use_id: str = ""
+    ) -> dict[str, Any]:
         """Run the wrapper for `tool_name` with the given input.
 
         Returns a dict shaped like either:
@@ -146,7 +148,7 @@ class ToolExecutor:
                         workspace_dir=self.workspace_dir,
                         user_id=self.user_id,
                     )
-                except Exception as error:
+                except (OSError, ValueError, TypeError, RuntimeError) as error:
                     execution_result = {
                         "success": False,
                         "text": f"Tool execution failed: {error}",
@@ -169,13 +171,16 @@ class ToolExecutor:
             # Persist on the executor for execute_confirmed to find. We
             # also push to state so a UI surface can resolve the token
             # by querying the global state.
-            state.push_pending_confirmation(envelope["envelope"]["token"], {
-                "tool_name": tool_name,
-                "tool_input": dict(tool_input),
-                "prompt": prompt,
-                "expires_at": time.time() + CONFIRMATION_TTL_SECONDS,
-                "user_id": self.user_id,
-            })
+            state.push_pending_confirmation(
+                envelope["envelope"]["token"],
+                {
+                    "tool_name": tool_name,
+                    "tool_input": dict(tool_input),
+                    "prompt": prompt,
+                    "expires_at": time.time() + CONFIRMATION_TTL_SECONDS,
+                    "user_id": self.user_id,
+                },
+            )
             return {"kind": "confirmation", **envelope["envelope"]}
 
         observation = self.observer.verify(
@@ -245,18 +250,20 @@ class ToolExecutor:
             # Anthropic Messages API: tool_result blocks look like
             #     {"type": "tool_result", "tool_use_id": "...", "content": "..."}
             # We pass the textual result straight back.
-            results.append({
-                "type": "tool_result",
-                "tool_use_id": tool_use_id,
-                "content": json.dumps(
-                    {
-                        "success": outcome["success"],
-                        "text": outcome["text"],
-                        "observation": outcome["observation"],
-                    },
-                    ensure_ascii=True,
-                ),
-            })
+            results.append(
+                {
+                    "type": "tool_result",
+                    "tool_use_id": tool_use_id,
+                    "content": json.dumps(
+                        {
+                            "success": outcome["success"],
+                            "text": outcome["text"],
+                            "observation": outcome["observation"],
+                        },
+                        ensure_ascii=True,
+                    ),
+                }
+            )
 
         return results, pending_envelope
 
@@ -350,7 +357,7 @@ class ToolExecutor:
                 workspace_dir=self.workspace_dir,
                 user_id=self.user_id,
             )
-        except Exception as error:
+        except (OSError, ValueError, TypeError, RuntimeError) as error:
             execution_result = {
                 "success": False,
                 "text": f"Tool execution failed: {error}",
