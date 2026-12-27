@@ -29,17 +29,18 @@ from __future__ import annotations
 import base64
 import io
 import os
+import subprocess
 
 # Reuse existing LLM router + new core modules.
 import sys
 import tempfile
 import time
-from typing import Any
+from typing import Annotated, Any
 
 from fastapi import Depends, FastAPI, File, Form, HTTPException, UploadFile
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, ValidationError
 
 _HERE = os.path.dirname(os.path.abspath(__file__))
 _ROOT = os.path.dirname(_HERE)
@@ -111,7 +112,7 @@ def _handle_chat(
             reply_text,
             source=source,
         )
-    except Exception as e:
+    except (db.DBError, db.StorageError) as e:
         print(f"[mobile_api] save_chat_message failed: {e}")
 
     return ChatResponse(
@@ -123,7 +124,7 @@ def _handle_chat(
 
 
 def _authenticated_user(
-    credentials: HTTPAuthorizationCredentials | None = Depends(_bearer_auth),
+    credentials: Annotated[HTTPAuthorizationCredentials | None, Depends(_bearer_auth)],
 ) -> dict[str, Any]:
     if credentials is None or credentials.scheme.casefold() != "bearer":
         raise HTTPException(401, "A Firebase ID token is required.")
@@ -137,7 +138,7 @@ def _authenticated_user(
         raise HTTPException(403, "A verified Firebase email is required.")
     try:
         user = db.get_user_by_email(email)
-    except Exception as error:
+    except db.DBError as error:
         raise HTTPException(503, "Jaguar account lookup is unavailable.") from error
     if user is None:
         raise HTTPException(403, "No Jaguar account is linked to this Firebase user.")
@@ -147,6 +148,7 @@ def _authenticated_user(
 # ---------------------------------------------------------------
 # Schemas
 # ---------------------------------------------------------------
+
 
 class LLMConfig(BaseModel):
     provider: str = "OpenAI"
@@ -246,6 +248,7 @@ class TTSResponse(BaseModel):
 # App factory
 # ---------------------------------------------------------------
 
+
 def create_app() -> FastAPI:
     app = FastAPI(
         title=APP_NAME,
@@ -263,9 +266,7 @@ def create_app() -> FastAPI:
     _cors_origins_raw = os.getenv("JAGUAR_CORS_ORIGINS", "")
     if _cors_origins_raw.strip():
         _cors_origins = [
-            origin.strip()
-            for origin in _cors_origins_raw.split(",")
-            if origin.strip()
+            origin.strip() for origin in _cors_origins_raw.split(",") if origin.strip()
         ]
     elif os.getenv("JAGUAR_ENV", "").lower() == "production":
         _cors_origins = []
@@ -293,6 +294,7 @@ def create_app() -> FastAPI:
 # Routes
 # ---------------------------------------------------------------
 
+
 def register_routes(app: FastAPI) -> None:
 
     @app.get("/")
@@ -301,10 +303,17 @@ def register_routes(app: FastAPI) -> None:
             "service": APP_NAME,
             "version": APP_VERSION,
             "endpoints": [
-                "/health", "/chat", "/voice", "/task",
-                "/task/{job_id}", "/tasks",
-                "/memory", "/memory/recall", "/preferences",
-                "/preferences/tone", "/tts",
+                "/health",
+                "/chat",
+                "/voice",
+                "/task",
+                "/task/{job_id}",
+                "/tasks",
+                "/memory",
+                "/memory/recall",
+                "/preferences",
+                "/preferences/tone",
+                "/tts",
             ],
         }
 
@@ -323,7 +332,7 @@ def register_routes(app: FastAPI) -> None:
     @app.post("/chat", response_model=ChatResponse)
     def chat(
         req: ChatRequest,
-        user: dict[str, Any] = Depends(_authenticated_user),
+        user: Annotated[dict[str, Any], Depends(_authenticated_user)],
     ) -> ChatResponse:
         text = (req.text or "").strip()
         if not text:
@@ -342,14 +351,15 @@ def register_routes(app: FastAPI) -> None:
 
     @app.post("/voice", response_model=VoiceResponse)
     async def voice(
-        audio: UploadFile = File(...),
-        config: str = Form("{}"),
-        user: dict[str, Any] = Depends(_authenticated_user),
+        audio: Annotated[UploadFile, File(...)],
+        user: Annotated[dict[str, Any], Depends(_authenticated_user)],
+        config: Annotated[str, Form()] = "{}",
     ) -> VoiceResponse:
         import json as _json
+
         try:
             cfg = LLMConfig(**_json.loads(config or "{}"))
-        except Exception:
+        except (ValueError, TypeError, ValidationError):
             cfg = LLMConfig()
 
         data = await audio.read()
@@ -375,7 +385,7 @@ def register_routes(app: FastAPI) -> None:
     @app.post("/task", response_model=TaskResponse)
     def task(
         req: TaskRequest,
-        user: dict[str, Any] = Depends(_authenticated_user),
+        user: Annotated[dict[str, Any], Depends(_authenticated_user)],
     ) -> TaskResponse:
         cfg = req.config or LLMConfig()
         job = run_autonomous_goal(
@@ -390,26 +400,34 @@ def register_routes(app: FastAPI) -> None:
             user_id=str(user["id"]),
         )
         return TaskResponse(
-            job_id=job.id, goal=job.goal, status=job.status,
+            job_id=job.id,
+            goal=job.goal,
+            status=job.status,
             plan=job.plan.to_dict() if job.plan else None,
             report=job.report.to_dict() if job.report else None,
-            summary=job.summary, progress=job.progress, error=job.error,
+            summary=job.summary,
+            progress=job.progress,
+            error=job.error,
             pending_confirmation=job.pending_confirmation,
         )
 
     @app.get("/task/{job_id}", response_model=TaskResponse)
     def task_status(
         job_id: str,
-        user: dict[str, Any] = Depends(_authenticated_user),
+        user: Annotated[dict[str, Any], Depends(_authenticated_user)],
     ) -> TaskResponse:
         job = get_job(job_id, user_id=str(user["id"]))
         if not job:
             raise HTTPException(404, "Unknown job_id.")
         return TaskResponse(
-            job_id=job.id, goal=job.goal, status=job.status,
+            job_id=job.id,
+            goal=job.goal,
+            status=job.status,
             plan=job.plan.to_dict() if job.plan else None,
             report=job.report.to_dict() if job.report else None,
-            summary=job.summary, progress=job.progress, error=job.error,
+            summary=job.summary,
+            progress=job.progress,
+            error=job.error,
             pending_confirmation=job.pending_confirmation,
         )
 
@@ -417,7 +435,7 @@ def register_routes(app: FastAPI) -> None:
     def task_confirm(
         job_id: str,
         req: TaskConfirmationRequest,
-        user: dict[str, Any] = Depends(_authenticated_user),
+        user: Annotated[dict[str, Any], Depends(_authenticated_user)],
     ) -> TaskResponse:
         job = confirm_autonomous_action(
             job_id,
@@ -428,22 +446,25 @@ def register_routes(app: FastAPI) -> None:
         if not job:
             raise HTTPException(404, "Pending action not found.")
         return TaskResponse(
-            job_id=job.id, goal=job.goal, status=job.status,
+            job_id=job.id,
+            goal=job.goal,
+            status=job.status,
             plan=job.plan.to_dict() if job.plan else None,
             report=job.report.to_dict() if job.report else None,
-            summary=job.summary, progress=job.progress, error=job.error,
+            summary=job.summary,
+            progress=job.progress,
+            error=job.error,
             pending_confirmation=job.pending_confirmation,
         )
 
     @app.get("/tasks")
     def tasks_list(
+        user: Annotated[dict[str, Any], Depends(_authenticated_user)],
         limit: int = 50,
-        user: dict[str, Any] = Depends(_authenticated_user),
     ) -> dict[str, Any]:
         return {
             "jobs": [
-                j.to_dict()
-                for j in list_jobs(limit=limit, user_id=str(user["id"]))
+                j.to_dict() for j in list_jobs(limit=limit, user_id=str(user["id"]))
             ],
         }
 
@@ -454,7 +475,7 @@ def register_routes(app: FastAPI) -> None:
     @app.post("/memory/recall", response_model=RecallResponse)
     def recall(
         req: RecallRequest,
-        user: dict[str, Any] = Depends(_authenticated_user),
+        user: Annotated[dict[str, Any], Depends(_authenticated_user)],
     ) -> RecallResponse:
         try:
             entries = memory.recall(
@@ -463,7 +484,7 @@ def register_routes(app: FastAPI) -> None:
                 kind=req.kind,
                 user_id=str(user["id"]),
             )
-        except Exception as error:
+        except memory.MemoryStoreError as error:
             raise HTTPException(
                 503, "Memory recall is temporarily unavailable."
             ) from error
@@ -475,7 +496,7 @@ def register_routes(app: FastAPI) -> None:
     @app.post("/memory/remember")
     def remember(
         payload: RememberRequest,
-        user: dict[str, Any] = Depends(_authenticated_user),
+        user: Annotated[dict[str, Any], Depends(_authenticated_user)],
     ) -> dict[str, Any]:
         if not payload.approved:
             raise HTTPException(400, "Explicit approval is required.")
@@ -491,7 +512,7 @@ def register_routes(app: FastAPI) -> None:
             )
         except ValueError as error:
             raise HTTPException(400, str(error)) from error
-        except Exception as error:
+        except memory.MemoryStoreError as error:
             raise HTTPException(
                 503, "Memory store is temporarily unavailable."
             ) from error
@@ -499,9 +520,9 @@ def register_routes(app: FastAPI) -> None:
 
     @app.get("/memory")
     def memory_list(
+        user: Annotated[dict[str, Any], Depends(_authenticated_user)],
         kind: str | None = None,
         limit: int = 100,
-        user: dict[str, Any] = Depends(_authenticated_user),
     ) -> dict[str, Any]:
         try:
             entries = memory.list_memories(
@@ -511,7 +532,7 @@ def register_routes(app: FastAPI) -> None:
             )
         except ValueError as error:
             raise HTTPException(400, str(error)) from error
-        except Exception as error:
+        except memory.MemoryStoreError as error:
             raise HTTPException(
                 503, "Memory list is temporarily unavailable."
             ) from error
@@ -521,7 +542,7 @@ def register_routes(app: FastAPI) -> None:
     def memory_update(
         entry_id: str,
         payload: MemoryUpdateRequest,
-        user: dict[str, Any] = Depends(_authenticated_user),
+        user: Annotated[dict[str, Any], Depends(_authenticated_user)],
     ) -> dict[str, Any]:
         try:
             updated = memory.update_memory(
@@ -531,7 +552,7 @@ def register_routes(app: FastAPI) -> None:
             )
         except ValueError as error:
             raise HTTPException(400, str(error)) from error
-        except Exception as error:
+        except memory.MemoryStoreError as error:
             raise HTTPException(
                 503, "Memory update is temporarily unavailable."
             ) from error
@@ -542,14 +563,14 @@ def register_routes(app: FastAPI) -> None:
     @app.delete("/memory/{entry_id}")
     def memory_delete(
         entry_id: str,
-        user: dict[str, Any] = Depends(_authenticated_user),
+        user: Annotated[dict[str, Any], Depends(_authenticated_user)],
     ) -> dict[str, Any]:
         try:
             if not memory.forget(entry_id, user_id=str(user["id"])):
                 raise HTTPException(404, "Memory not found.")
         except HTTPException:
             raise
-        except Exception as error:
+        except memory.MemoryStoreError as error:
             raise HTTPException(
                 503, "Memory delete is temporarily unavailable."
             ) from error
@@ -561,11 +582,11 @@ def register_routes(app: FastAPI) -> None:
 
     @app.get("/preferences")
     def prefs_get(
-        user: dict[str, Any] = Depends(_authenticated_user),
+        user: Annotated[dict[str, Any], Depends(_authenticated_user)],
     ) -> dict[str, Any]:
         try:
             return memory.get_preferences(user_id=str(user["id"]))
-        except Exception as error:
+        except memory.MemoryStoreError as error:
             raise HTTPException(
                 503, "Preferences read is temporarily unavailable."
             ) from error
@@ -573,7 +594,7 @@ def register_routes(app: FastAPI) -> None:
     @app.post("/preferences")
     def prefs_update(
         update: PreferenceUpdate,
-        user: dict[str, Any] = Depends(_authenticated_user),
+        user: Annotated[dict[str, Any], Depends(_authenticated_user)],
     ) -> dict[str, Any]:
         try:
             prefs = memory.get_preferences(user_id=str(user["id"]))
@@ -592,7 +613,7 @@ def register_routes(app: FastAPI) -> None:
     @app.post("/tts", response_model=TTSResponse)
     def tts(
         req: TTSRequest,
-        user: dict[str, Any] = Depends(_authenticated_user),
+        user: Annotated[dict[str, Any], Depends(_authenticated_user)],
     ) -> TTSResponse:
         text = (req.text or "").strip()
         if not text:
@@ -608,6 +629,7 @@ def register_routes(app: FastAPI) -> None:
 # Helpers
 # ---------------------------------------------------------------
 
+
 def _memory_backend_name() -> str:
     """Report the configured persistent-memory provider without probing it."""
     return (
@@ -622,32 +644,45 @@ def _transcribe(audio_bytes: bytes) -> str:
     with a clear message so the endpoint stays usable when Whisper
     or ffmpeg isn't installed. Audio is decoded in memory."""
     try:
-        import subprocess
-
         import numpy as np
         import whisper  # type: ignore
 
         decoded = subprocess.run(
             [
-                "ffmpeg", "-nostdin", "-i", "pipe:0",
-                "-f", "s16le", "-ac", "1",
-                "-acodec", "pcm_s16le", "-ar", "16000", "pipe:1",
+                "ffmpeg",
+                "-nostdin",
+                "-i",
+                "pipe:0",
+                "-f",
+                "s16le",
+                "-ac",
+                "1",
+                "-acodec",
+                "pcm_s16le",
+                "-ar",
+                "16000",
+                "pipe:1",
             ],
             input=audio_bytes,
             capture_output=True,
             check=True,
         )
         samples = (
-            np.frombuffer(decoded.stdout, dtype=np.int16)
-            .astype(np.float32)
-            / 32768.0
+            np.frombuffer(decoded.stdout, dtype=np.int16).astype(np.float32) / 32768.0
         )
         if samples.size == 0:
             return "(transcription unavailable: audio stream was empty)"
         model = whisper.load_model("base")
         result = model.transcribe(samples, fp16=False)
         return (result.get("text") or "").strip()
-    except Exception as e:
+    except (
+        ImportError,
+        OSError,
+        RuntimeError,
+        TypeError,
+        ValueError,
+        subprocess.SubprocessError,
+    ) as e:
         return f"(transcription unavailable: {e})"
 
 
@@ -663,12 +698,12 @@ def _synthesise_speech(text: str, language: str = "English"):
         async def _go():
             voice_map = {
                 "english": "en-US-AriaNeural",
-                "hindi":   "hi-IN-SwaraNeural",
-                "telugu":  "te-IN-MohanNeural",
-                "tamil":   "ta-IN-ValluvarNeural",
+                "hindi": "hi-IN-SwaraNeural",
+                "telugu": "te-IN-MohanNeural",
+                "tamil": "ta-IN-ValluvarNeural",
                 "spanish": "es-ES-ElviraNeural",
-                "french":  "fr-FR-DeniseNeural",
-                "german":  "de-DE-KatjaNeural",
+                "french": "fr-FR-DeniseNeural",
+                "german": "de-DE-KatjaNeural",
             }
             voice = voice_map.get(language.lower(), "en-US-AriaNeural")
             communicate = edge_tts.Communicate(text, voice=voice)
@@ -681,7 +716,7 @@ def _synthesise_speech(text: str, language: str = "English"):
         data = asyncio.run(_go())
         if data:
             return data, "audio/mpeg"
-    except Exception:
+    except (ImportError, OSError, RuntimeError, TypeError, ValueError):
         pass
 
     # gTTS fallback
@@ -689,17 +724,18 @@ def _synthesise_speech(text: str, language: str = "English"):
         from gtts import gTTS  # type: ignore
 
         from languages import get_gtts_code
+
         code = get_gtts_code(language) or "en"
         buf = io.BytesIO()
         gTTS(text=text, lang=code).write_to_fp(buf)
         return buf.getvalue(), "audio/mpeg"
-    except Exception:
+    except (ImportError, OSError, RuntimeError, TypeError, ValueError):
         pass
 
     # pyttsx3 wav fallback
     try:
-
         import pyttsx3  # type: ignore
+
         engine = pyttsx3.init()
         with tempfile.NamedTemporaryFile(suffix=".wav", delete=False) as tf:
             tmp_path = tf.name
@@ -712,7 +748,7 @@ def _synthesise_speech(text: str, language: str = "English"):
         except OSError:
             pass
         return data, "audio/wav"
-    except Exception as e:
+    except (ImportError, OSError, RuntimeError, TypeError, ValueError) as e:
         raise HTTPException(500, f"TTS unavailable: {e}")
 
 

@@ -12,12 +12,12 @@ class JaguarNLU:
         except OSError:
             # Fallback if model isn't loaded yet
             import os
+
             os.system("python -m spacy download en_core_web_sm")
             try:
                 self.nlp = spacy.load("en_core_web_sm")
             except OSError:
                 self.nlp = None  # NLU will degrade gracefully
-
 
         # Define our "Intent Map"
         # Mapping intents to keywords for classification
@@ -65,8 +65,9 @@ class JaguarNLU:
             "original": user_input,
             "intent": intent,
             "slots": slots,
-            "confidence": 1.0 if intent != "UNKNOWN_INTENT" else 0.0
+            "confidence": 1.0 if intent != "UNKNOWN_INTENT" else 0.0,
         }
+
 
 # --- Testing the Jaguar NLU ---
 if __name__ == "__main__":
@@ -78,9 +79,9 @@ if __name__ == "__main__":
         "Play some jazz music",
         "What is the system status?",
         "Open notepad",
-        "Close calculator"
+        "Close calculator",
     ]
 
     for phrase in test_phrases:
         result = jaguar.parse(phrase)
-        print(f"Input: {phrase} \nResult: {result}\n{'-'*30}")
+        print(f"Input: {phrase} \nResult: {result}\n{'-' * 30}")

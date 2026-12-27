@@ -14,7 +14,9 @@ import uuid
 from typing import Any
 
 
-def build_envelope(tool_name: str, tool_input: dict[str, Any], prompt: str) -> dict[str, Any]:
+def build_envelope(
+    tool_name: str, tool_input: dict[str, Any], prompt: str
+) -> dict[str, Any]:
     """Wrap a pending action in the standard envelope shape."""
     return {
         "type": "needs_confirmation",

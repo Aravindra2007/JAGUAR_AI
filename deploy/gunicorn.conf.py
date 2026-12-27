@@ -8,7 +8,9 @@ threads = int(os.getenv("THREADS", "2"))
 timeout = int(os.getenv("TIMEOUT", "120"))
 graceful_timeout = int(os.getenv("GRACEFUL_TIMEOUT", "30"))
 keepalive = int(os.getenv("KEEPALIVE", "5"))
-worker_class = os.getenv("WORKER_CLASS", "sync")  # gthread / gevent / uvicorn.workers.UvicornWorker
+worker_class = os.getenv(
+    "WORKER_CLASS", "sync"
+)  # gthread / gevent / uvicorn.workers.UvicornWorker
 accesslog = os.getenv("ACCESS_LOG", "-")
 errorlog = os.getenv("ERROR_LOG", "-")
 loglevel = os.getenv("LOG_LEVEL", "info")

@@ -13,11 +13,19 @@ result the caller can log and continue from.
 
 from __future__ import annotations
 
+import logging
 import time
 from dataclasses import dataclass, field
 from typing import Any
 
 from .public_proxy import PublicEgressProxy, validate_public_url
+
+logger = logging.getLogger(__name__)
+
+try:
+    from playwright.sync_api import Error as PlaywrightError
+except ImportError:
+    PlaywrightError = RuntimeError
 
 
 @dataclass
@@ -41,8 +49,9 @@ def _try_import_playwright():
     Playwright isn't installed."""
     try:
         from playwright.sync_api import sync_playwright  # type: ignore
+
         return sync_playwright
-    except Exception:
+    except ImportError:
         return None
 
 
@@ -90,7 +99,7 @@ class BrowserAutomation:
                 self._page = self._context.new_page()
             self._owns_page = True
             return self._page
-        except Exception:
+        except (OSError, PlaywrightError, RuntimeError, ValueError):
             self.close()
             raise
 
@@ -98,18 +107,18 @@ class BrowserAutomation:
         try:
             if self._context is not None:
                 self._context.close()
-        except Exception:
-            pass
+        except (OSError, PlaywrightError, RuntimeError):
+            logger.warning("Failed to close Playwright browser context", exc_info=True)
         try:
             if self._browser is not None:
                 self._browser.close()
-        except Exception:
-            pass
+        except (OSError, PlaywrightError, RuntimeError):
+            logger.warning("Failed to close Playwright browser", exc_info=True)
         try:
             if self._playwright is not None:
                 self._playwright.stop()
-        except Exception:
-            pass
+        except (OSError, PlaywrightError, RuntimeError):
+            logger.warning("Failed to stop Playwright", exc_info=True)
         self._playwright = None
         self._browser = None
         self._context = None
@@ -118,8 +127,8 @@ class BrowserAutomation:
         if self._public_proxy is not None:
             try:
                 self._public_proxy.close()
-            except Exception:
-                pass
+            except (OSError, RuntimeError):
+                logger.warning("Failed to close browser egress proxy", exc_info=True)
             self._public_proxy = None
 
     def __enter__(self):
@@ -153,7 +162,7 @@ class BrowserAutomation:
         try:
             page.goto(url, wait_until="domcontentloaded", timeout=15000)
             return BrowserResult(True, "open_website", f"Opened {url}", {"url": url})
-        except Exception as error:
+        except (OSError, PlaywrightError, RuntimeError, ValueError) as error:
             return BrowserResult(
                 False,
                 "open_website",
@@ -167,11 +176,12 @@ class BrowserAutomation:
         if not query:
             return BrowserResult(False, "search", "Empty query.")
         from urllib.parse import quote_plus
+
         engines = {
-            "google":   "https://www.google.com/search?q={q}",
-            "bing":     "https://www.bing.com/search?q={q}",
+            "google": "https://www.google.com/search?q={q}",
+            "bing": "https://www.bing.com/search?q={q}",
             "duckduckgo": "https://duckduckgo.com/?q={q}",
-            "youtube":  "https://www.youtube.com/results?search_query={q}",
+            "youtube": "https://www.youtube.com/results?search_query={q}",
         }
         template = engines.get(engine.lower(), engines["google"])
         url = template.format(q=quote_plus(query))
@@ -181,25 +191,35 @@ class BrowserAutomation:
         """Click an element by CSS selector or visible text."""
         page = self._ensure_page()
         if page is None:
-            return BrowserResult(False, "click",
-                                 "Playwright not available - cannot click reliably.")
+            return BrowserResult(
+                False, "click", "Playwright not available - cannot click reliably."
+            )
         try:
             try:
                 page.click(selector_or_text, timeout=5000)
                 return BrowserResult(True, "click", f"Clicked {selector_or_text}")
-            except Exception:
+            except PlaywrightError:
                 # Try a text-based click as a fallback
-                page.get_by_text(selector_or_text, exact=False).first.click(timeout=5000)
-                return BrowserResult(True, "click", f"Clicked text '{selector_or_text}'")
-        except Exception as e:
-            return BrowserResult(False, "click", f"Could not click '{selector_or_text}': {e}")
+                page.get_by_text(selector_or_text, exact=False).first.click(
+                    timeout=5000
+                )
+                return BrowserResult(
+                    True, "click", f"Clicked text '{selector_or_text}'"
+                )
+        except (OSError, PlaywrightError, RuntimeError, TypeError, ValueError) as e:
+            return BrowserResult(
+                False, "click", f"Could not click '{selector_or_text}': {e}"
+            )
 
     def fill_form(self, fields: dict[str, str]) -> BrowserResult:
         """Fill a dict of {selector_or_label: value} on the current page."""
         page = self._ensure_page()
         if page is None:
-            return BrowserResult(False, "fill_form",
-                                 "Playwright not available - cannot fill forms reliably.")
+            return BrowserResult(
+                False,
+                "fill_form",
+                "Playwright not available - cannot fill forms reliably.",
+            )
         filled: list[str] = []
         failed: list[str] = []
         for selector, value in (fields or {}).items():
@@ -207,11 +227,11 @@ class BrowserAutomation:
                 el = page.locator(selector).first
                 el.fill(str(value), timeout=4000)
                 filled.append(selector)
-            except Exception:
+            except PlaywrightError:
                 try:
                     page.get_by_label(selector).first.fill(str(value), timeout=4000)
                     filled.append(selector)
-                except Exception:
+                except PlaywrightError:
                     failed.append(selector)
         return BrowserResult(
             bool(filled),
@@ -230,7 +250,7 @@ class BrowserAutomation:
             else:
                 page.keyboard.type(text, delay=20)
             return BrowserResult(True, "type", f"Typed {len(text)} chars")
-        except Exception as e:
+        except (OSError, PlaywrightError, RuntimeError, TypeError, ValueError) as e:
             return BrowserResult(False, "type", f"Type failed: {e}")
 
     def press(self, key: str) -> BrowserResult:
@@ -240,7 +260,7 @@ class BrowserAutomation:
         try:
             page.keyboard.press(key)
             return BrowserResult(True, "press", f"Pressed {key}")
-        except Exception as e:
+        except (OSError, PlaywrightError, RuntimeError, TypeError, ValueError) as e:
             return BrowserResult(False, "press", f"Press failed: {e}")
 
     def get_text(self, selector: str = "body") -> BrowserResult:
@@ -250,7 +270,7 @@ class BrowserAutomation:
         try:
             txt = page.locator(selector).first.inner_text(timeout=5000)
             return BrowserResult(True, "get_text", "OK", {"text": txt[:8000]})
-        except Exception as e:
+        except (OSError, PlaywrightError, RuntimeError, TypeError, ValueError) as e:
             return BrowserResult(False, "get_text", f"Could not read text: {e}")
 
     def screenshot(self, path: str) -> BrowserResult:
@@ -259,9 +279,10 @@ class BrowserAutomation:
             return BrowserResult(False, "screenshot", "Playwright not available.")
         try:
             page.screenshot(path=path, full_page=True)
-            return BrowserResult(True, "screenshot", f"Saved screenshot to {path}",
-                                 {"path": path})
-        except Exception as e:
+            return BrowserResult(
+                True, "screenshot", f"Saved screenshot to {path}", {"path": path}
+            )
+        except (OSError, PlaywrightError, RuntimeError, TypeError, ValueError) as e:
             return BrowserResult(False, "screenshot", f"Screenshot failed: {e}")
 
     def wait(self, seconds: float) -> BrowserResult:
@@ -272,12 +293,14 @@ class BrowserAutomation:
     # Job-apply specific helpers (used by autonomous mode)
     # ----------------------------------------
 
-    def search_jobs_linkedin(self, query: str, location: str = "",
-                              max_results: int = 10) -> BrowserResult:
+    def search_jobs_linkedin(
+        self, query: str, location: str = "", max_results: int = 10
+    ) -> BrowserResult:
         """Open LinkedIn job search and pull out the visible job
         cards. This is best-effort - LinkedIn's DOM changes and may
         require login. Returns structured results when possible."""
         from urllib.parse import quote_plus
+
         url = (
             "https://www.linkedin.com/jobs/search?"
             f"keywords={quote_plus(query)}&location={quote_plus(location)}"
@@ -287,44 +310,69 @@ class BrowserAutomation:
             return open_res
         page = self._ensure_page()
         if page is None:
-            return BrowserResult(True, "search_jobs_linkedin",
-                                 "Opened LinkedIn jobs search in system browser.",
-                                 {"query": query, "location": location, "jobs": []})
+            return BrowserResult(
+                True,
+                "search_jobs_linkedin",
+                "Opened LinkedIn jobs search in system browser.",
+                {"query": query, "location": location, "jobs": []},
+            )
 
         jobs: list[dict[str, Any]] = []
         try:
             page.wait_for_timeout(2500)
-            cards = page.locator(".job-card-container, .base-card, .jobs-search-results__list-item")
+            cards = page.locator(
+                ".job-card-container, .base-card, .jobs-search-results__list-item"
+            )
             count = min(cards.count(), max_results)
             for i in range(count):
                 try:
                     card = cards.nth(i)
                     title = ""
                     try:
-                        title = card.locator(".base-search-card__title, .job-card-list__title").first.inner_text(timeout=2000)
-                    except Exception:
-                        pass
+                        title = card.locator(
+                            ".base-search-card__title, .job-card-list__title"
+                        ).first.inner_text(timeout=2000)
+                    except (AttributeError, PlaywrightError, TypeError):
+                        logger.debug(
+                            "Could not read a LinkedIn job title", exc_info=True
+                        )
                     company = ""
                     try:
-                        company = card.locator(".base-search-card__subtitle, .job-card-container__company-name").first.inner_text(timeout=2000)
-                    except Exception:
-                        pass
+                        company = card.locator(
+                            ".base-search-card__subtitle, .job-card-container__company-name"
+                        ).first.inner_text(timeout=2000)
+                    except (AttributeError, PlaywrightError, TypeError):
+                        logger.debug(
+                            "Could not read a LinkedIn job company", exc_info=True
+                        )
                     href = ""
                     try:
                         href = card.locator("a").first.get_attribute("href") or ""
-                    except Exception:
-                        pass
-                    jobs.append({"title": title.strip(), "company": company.strip(),
-                                 "url": href.strip(), "source": "linkedin"})
-                except Exception:
+                    except (AttributeError, PlaywrightError, TypeError):
+                        logger.debug("Could not read a LinkedIn job URL", exc_info=True)
+                    jobs.append(
+                        {
+                            "title": title.strip(),
+                            "company": company.strip(),
+                            "url": href.strip(),
+                            "source": "linkedin",
+                        }
+                    )
+                except (AttributeError, IndexError, PlaywrightError, TypeError):
+                    logger.debug("Could not parse a LinkedIn job card", exc_info=True)
                     continue
-        except Exception:
-            pass
-        return BrowserResult(True, "search_jobs_linkedin",
-                             f"Found {len(jobs)} job card(s) on LinkedIn.",
-                             {"query": query, "location": location, "jobs": jobs})
+        except (OSError, PlaywrightError, RuntimeError):
+            logger.warning("Could not read LinkedIn job results", exc_info=True)
+        return BrowserResult(
+            True,
+            "search_jobs_linkedin",
+            f"Found {len(jobs)} job card(s) on LinkedIn.",
+            {"query": query, "location": location, "jobs": jobs},
+        )
 
-    def apply_to_listing(self, job: dict[str, Any], answers: dict[str, str]) -> BrowserResult:
+    def apply_to_listing(
+        self, job: dict[str, Any], answers: dict[str, str]
+    ) -> BrowserResult:
         """Best-effort 'apply' to a single LinkedIn-style job listing.
 
         Real LinkedIn Easy Apply flows require login and a multi-step
@@ -334,8 +382,9 @@ class BrowserAutomation:
         autonomous mode can store honest results."""
         page = self._ensure_page()
         if page is None:
-            return BrowserResult(False, "apply_to_listing",
-                                 "Playwright not available.", {"job": job})
+            return BrowserResult(
+                False, "apply_to_listing", "Playwright not available.", {"job": job}
+            )
 
         url = job.get("url") or ""
         if url:
@@ -354,7 +403,8 @@ class BrowserAutomation:
                         applied = True
                         steps_walked += 1
                         break
-                except Exception:
+                except PlaywrightError:
+                    logger.debug("Could not find apply button named %s", label)
                     continue
 
             # Try to walk through up to 3 next/submit buttons
@@ -365,8 +415,10 @@ class BrowserAutomation:
                         nxt.click(timeout=3000)
                         steps_walked += 1
                         continue
-                except Exception:
-                    pass
+                except PlaywrightError:
+                    logger.debug(
+                        "Could not advance the application form", exc_info=True
+                    )
                 try:
                     sub = page.get_by_role("button", name="Submit application").first
                     if sub.is_visible(timeout=1500):
@@ -374,16 +426,27 @@ class BrowserAutomation:
                         steps_walked += 1
                         applied = True
                         break
-                except Exception:
+                except PlaywrightError:
+                    logger.debug("Could not submit the application", exc_info=True)
                     break
-        except Exception as e:
-            return BrowserResult(False, "apply_to_listing",
-                                 f"Apply attempt error: {e}",
-                                 {"job": job, "steps": steps_walked})
+        except (OSError, PlaywrightError, RuntimeError, TypeError, ValueError) as e:
+            return BrowserResult(
+                False,
+                "apply_to_listing",
+                f"Apply attempt error: {e}",
+                {"job": job, "steps": steps_walked},
+            )
 
         return BrowserResult(
-            applied, "apply_to_listing",
-            "Applied" if applied else f"Walked {steps_walked} step(s) but did not submit.",
-            {"job": job, "answers": answers, "steps_walked": steps_walked,
-             "applied": applied},
+            applied,
+            "apply_to_listing",
+            "Applied"
+            if applied
+            else f"Walked {steps_walked} step(s) but did not submit.",
+            {
+                "job": job,
+                "answers": answers,
+                "steps_walked": steps_walked,
+                "applied": applied,
+            },
         )

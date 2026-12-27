@@ -22,8 +22,9 @@ if _ROOT not in sys.path:
 try:
     from a2wsgi import ASGIMiddleware
     from werkzeug.middleware.dispatcher import DispatcherMiddleware
+
     _A2WSGI_AVAILABLE = True
-except Exception:
+except ImportError:
     _A2WSGI_AVAILABLE = False
 
 

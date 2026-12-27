@@ -34,16 +34,12 @@ class ConfirmationIsolationTests(unittest.TestCase):
         state.push_pending_confirmation("tok-123", envelope)
 
         # User A tries to take User B's confirmation
-        result, expired = state.take_pending_confirmation(
-            "tok-123", user_id="user-a"
-        )
+        result, expired = state.take_pending_confirmation("tok-123", user_id="user-a")
         self.assertIsNone(result, "User A should not get User B's confirmation")
         self.assertFalse(expired)
 
         # User B can take their own confirmation
-        result, expired = state.take_pending_confirmation(
-            "tok-123", user_id="user-b"
-        )
+        result, expired = state.take_pending_confirmation("tok-123", user_id="user-b")
         self.assertIsNotNone(result, "User B should get their own confirmation")
         self.assertEqual(result["user_id"], "user-b")
 
@@ -59,15 +55,11 @@ class ConfirmationIsolationTests(unittest.TestCase):
         state.push_pending_confirmation("tok-reuse", envelope)
 
         # First take succeeds
-        result, expired = state.take_pending_confirmation(
-            "tok-reuse", user_id="user-a"
-        )
+        result, expired = state.take_pending_confirmation("tok-reuse", user_id="user-a")
         self.assertIsNotNone(result)
 
         # Second take fails (token already consumed)
-        result, expired = state.take_pending_confirmation(
-            "tok-reuse", user_id="user-a"
-        )
+        result, expired = state.take_pending_confirmation("tok-reuse", user_id="user-a")
         self.assertIsNone(result)
         self.assertFalse(expired)
 
@@ -130,9 +122,7 @@ class ConfirmationIsolationTests(unittest.TestCase):
         state.push_pending_confirmation("tok-no-user", envelope)
 
         # user_id=None is rejected for a user-scoped token
-        result, expired = state.take_pending_confirmation(
-            "tok-no-user", user_id=None
-        )
+        result, expired = state.take_pending_confirmation("tok-no-user", user_id=None)
         self.assertIsNone(result)
         self.assertFalse(expired)
 
@@ -148,9 +138,7 @@ class ConfirmationIsolationTests(unittest.TestCase):
         state.push_pending_confirmation("tok-no-owner", envelope)
 
         # No user_id on token, so user_id=None is fine
-        result, expired = state.take_pending_confirmation(
-            "tok-no-owner", user_id=None
-        )
+        result, expired = state.take_pending_confirmation("tok-no-owner", user_id=None)
         self.assertIsNotNone(result)
         self.assertFalse(expired)
 
@@ -158,10 +146,14 @@ class ConfirmationIsolationTests(unittest.TestCase):
         """add_web_pending_confirmation and get_web_pending_confirmations
         are isolated per user."""
         state.add_web_pending_confirmation(
-            "user-a", "action A", {"type": "needs_confirmation", "envelope": {"token": "tok-a"}}
+            "user-a",
+            "action A",
+            {"type": "needs_confirmation", "envelope": {"token": "tok-a"}},
         )
         state.add_web_pending_confirmation(
-            "user-b", "action B", {"type": "needs_confirmation", "envelope": {"token": "tok-b"}}
+            "user-b",
+            "action B",
+            {"type": "needs_confirmation", "envelope": {"token": "tok-b"}},
         )
 
         results_a = state.get_web_pending_confirmations("user-a")
@@ -176,10 +168,14 @@ class ConfirmationIsolationTests(unittest.TestCase):
         """remove_web_pending_confirmation only removes for the
         correct user."""
         state.add_web_pending_confirmation(
-            "user-a", "action A", {"type": "needs_confirmation", "envelope": {"token": "tok-a"}}
+            "user-a",
+            "action A",
+            {"type": "needs_confirmation", "envelope": {"token": "tok-a"}},
         )
         state.add_web_pending_confirmation(
-            "user-b", "action B", {"type": "needs_confirmation", "envelope": {"token": "tok-b"}}
+            "user-b",
+            "action B",
+            {"type": "needs_confirmation", "envelope": {"token": "tok-b"}},
         )
 
         # User A tries to remove User B's token
@@ -198,10 +194,14 @@ class ConfirmationIsolationTests(unittest.TestCase):
         """clear_web_pending_confirmations only clears for the
         specified user."""
         state.add_web_pending_confirmation(
-            "user-a", "action A", {"type": "needs_confirmation", "envelope": {"token": "tok-a"}}
+            "user-a",
+            "action A",
+            {"type": "needs_confirmation", "envelope": {"token": "tok-a"}},
         )
         state.add_web_pending_confirmation(
-            "user-b", "action B", {"type": "needs_confirmation", "envelope": {"token": "tok-b"}}
+            "user-b",
+            "action B",
+            {"type": "needs_confirmation", "envelope": {"token": "tok-b"}},
         )
 
         state.clear_web_pending_confirmations("user-a")
@@ -215,4 +215,3 @@ class ConfirmationIsolationTests(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
-

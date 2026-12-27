@@ -1,16 +1,9 @@
 # wakeword.py
 
-WAKE_WORDS = [
-    "hey jaguar",
-    "hi jaguar",
-    "hello jaguar",
-    "okay jaguar",
-    "jaguar"
-]
+WAKE_WORDS = ["hey jaguar", "hi jaguar", "hello jaguar", "okay jaguar", "jaguar"]
 
 
 class WakeWordDetector:
-
     def __init__(self, wake_words=None):
         self.wake_words = wake_words or WAKE_WORDS
 

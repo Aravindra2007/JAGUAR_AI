@@ -14,7 +14,7 @@ def send_otp_email(email, otp):
     smtp_server = os.getenv("MAIL_SERVER", "smtp.gmail.com")
 
     try:
-        smtp_port = int(os.getenv("MAIL_PORT", 587))
+        smtp_port = int(os.getenv("MAIL_PORT", "587"))
     except (TypeError, ValueError):
         smtp_port = 587
 
@@ -53,12 +53,12 @@ def send_otp_email(email, otp):
         server.login(sender_email, sender_password)
         refused_recipients = server.send_message(message)
         return not refused_recipients
-    except Exception as e:
+    except (smtplib.SMTPException, OSError, TypeError, ValueError) as e:
         print(f"Failed to send OTP email to {email}: {e}")
         return False
     finally:
         if server is not None:
             try:
                 server.quit()
-            except Exception:
-                pass
+            except (smtplib.SMTPException, OSError) as error:
+                print(f"Failed to close SMTP connection: {error}")

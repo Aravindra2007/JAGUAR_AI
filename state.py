@@ -19,7 +19,6 @@ from flask import logging
 # tkinter (and a display) at module import time in headless servers.
 
 
-
 _lock = threading.RLock()
 
 _current_status = "Idle"
@@ -90,6 +89,7 @@ def set_pending_attachment(context_text: str):
     with _lock:
         _pending_attachment = context_text
 
+
 def has_pending_attachment() -> bool:
     with _lock:
         return bool(_pending_attachment)
@@ -124,7 +124,7 @@ DEFAULT_SYSTEM_PROMPT = (
 
 _llm_config = {
     "enabled": True,
-    "provider": "Gemini",          # "GEMINI", "Claude (Anthropic)", "Gemini", or "Ollama (local)"
+    "provider": "Gemini",  # "GEMINI", "Claude (Anthropic)", "Gemini", or "Ollama (local)"
     "api_key": "",
     "model": "gemini-3.5-flash-lite",
     "temperature": 0.7,
@@ -167,11 +167,11 @@ def set_status(status):
     # Import overlay lazily so headless servers don't require tkinter.
     try:
         import overlay
+
         overlay.update_overlay(status)
     except (ImportError, OSError, RuntimeError, AttributeError):
-        logging.getLogger(__name__).exception(
-            "Failed to update Jaguar overlay"
-        )
+        logging.getLogger(__name__).exception("Failed to update Jaguar overlay")
+
 
 def set_text(text):
     global _current_text
@@ -186,10 +186,9 @@ def _history_key(user_id=None):
 def add_history(user_text, assistant_text, user_id=None):
     key = _history_key(user_id)
     with _lock:
-        _history.setdefault(key, []).append({
-            "user": user_text,
-            "assistant": assistant_text
-        })
+        _history.setdefault(key, []).append(
+            {"user": user_text, "assistant": assistant_text}
+        )
 
 
 def update_pending_confirmation_history(token, assistant_text, user_id=None):
@@ -197,7 +196,9 @@ def update_pending_confirmation_history(token, assistant_text, user_id=None):
     with _lock:
         for entry in reversed(_history.get(key, [])):
             assistant = entry.get("assistant")
-            envelope = assistant.get("envelope", {}) if isinstance(assistant, dict) else {}
+            envelope = (
+                assistant.get("envelope", {}) if isinstance(assistant, dict) else {}
+            )
             if (
                 isinstance(assistant, dict)
                 and assistant.get("type") == "needs_confirmation"
@@ -328,7 +329,8 @@ def set_listener(listener):
 
 def get_listener():
     with _lock:
-        return _current_listener# ---------------------------------
+        return _current_listener  # ---------------------------------
+
 
 def push_pending_confirmation(token, envelope):
     with _lock:

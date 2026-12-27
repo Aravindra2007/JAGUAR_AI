@@ -1,4 +1,3 @@
-
 """
 Authentication and Profile Management for Jaguar AI.
 
@@ -72,9 +71,7 @@ _EMAIL_RE = re.compile(
 
 login_manager.login_view = "auth.login"
 
-login_manager.login_message = (
-    "Please sign in to use Jaguar AI."
-)
+login_manager.login_message = "Please sign in to use Jaguar AI."
 
 login_manager.login_message_category = "info"
 
@@ -82,6 +79,7 @@ login_manager.login_message_category = "info"
 # ============================================================
 # USER MODEL
 # ============================================================
+
 
 class User(UserMixin):
     """
@@ -99,9 +97,7 @@ class User(UserMixin):
 
         self.email = row["email"]
 
-        self.full_name = (
-            row.get("full_name") or row["username"]
-        )
+        self.full_name = row.get("full_name") or row["username"]
 
         self.role = row.get("role", "student")
 
@@ -113,6 +109,7 @@ class User(UserMixin):
 # ============================================================
 # USER LOADER
 # ============================================================
+
 
 @login_manager.user_loader
 def load_user(user_id):
@@ -129,6 +126,7 @@ def load_user(user_id):
 # INITIALIZATION
 # ============================================================
 
+
 def init_auth(app):
 
     login_manager.init_app(app)
@@ -140,6 +138,7 @@ def init_auth(app):
 # REGISTER
 # ============================================================
 
+
 @auth_bp.route("/register", methods=["GET", "POST"])
 def register():
 
@@ -147,26 +146,15 @@ def register():
         return redirect(url_for("home"))
 
     if request.method == "POST":
+        username = request.form.get("username", "").strip()
 
-        username = request.form.get(
-            "username", ""
-        ).strip()
+        email = request.form.get("email", "").strip()
 
-        email = request.form.get(
-            "email", ""
-        ).strip()
+        full_name = request.form.get("full_name", "").strip()
 
-        full_name = request.form.get(
-            "full_name", ""
-        ).strip()
+        password = request.form.get("password", "")
 
-        password = request.form.get(
-            "password", ""
-        )
-
-        confirm = request.form.get(
-            "confirm_password", ""
-        )
+        confirm = request.form.get("confirm_password", "")
 
         local_part = email.partition("@")[0]
         if (
@@ -177,86 +165,56 @@ def register():
             or local_part.endswith(".")
             or ".." in local_part
         ):
-            flash(
-                "Please enter a valid email address.",
-                "error"
-            )
+            flash("Please enter a valid email address.", "error")
             return render_template("register.html")
 
         # Password validation
         if password != confirm:
-
-            flash(
-                "Passwords don't match.",
-                "error"
-            )
+            flash("Passwords don't match.", "error")
 
             return render_template("register.html")
 
         try:
-
             # Create Firebase account
-            row = db.create_user(
-                username,
-                email,
-                password,
-                full_name=full_name
-            )
+            row = db.create_user(username, email, password, full_name=full_name)
 
             # Generate six-digit verification OTP
             otp = f"{secrets.randbelow(900_000) + 100_000}"
 
             # A code must reach the mailbox before registration can be
             # presented as successful; entering it verifies mailbox access.
-            email_sent = email_utils.send_otp_email(
-                email,
-                otp
-            )
+            email_sent = email_utils.send_otp_email(email, otp)
 
             if not email_sent:
                 flash(
                     "We couldn't send a verification code. "
                     "Check the email address and try again.",
-                    "error"
+                    "error",
                 )
                 return render_template("register.html")
 
             # Save OTP in Firebase only after successful email delivery.
-            db.save_otp(
-                row["id"],
-                otp
-            )
+            db.save_otp(row["id"], otp)
 
             # Store verification session so the user can retry delivery.
             session["verify_user_id"] = row["id"]
 
             flash(
-                "Account created! Please check your email "
-                "for a verification code.",
-                "info"
+                "Account created! Please check your email for a verification code.",
+                "info",
             )
 
-            return redirect(
-                url_for("auth.verify")
-            )
+            return redirect(url_for("auth.verify"))
 
         except db.DBError as e:
-
             flash(str(e), "error")
 
             return render_template("register.html")
 
         except Exception:
+            current_app.logger.exception("Registration failed")
 
-            current_app.logger.exception(
-                "Registration failed"
-            )
-
-            flash(
-                "Unable to complete registration. "
-                "Please try again.",
-                "error"
-            )
+            flash("Unable to complete registration. Please try again.", "error")
 
             return render_template("register.html")
 
@@ -267,6 +225,7 @@ def register():
 # LOGIN
 # ============================================================
 
+
 @auth_bp.route("/login", methods=["GET", "POST"])
 def login():
 
@@ -274,76 +233,41 @@ def login():
         return redirect(url_for("home"))
 
     if request.method == "POST":
+        identifier = request.form.get("username", "").strip()
 
-        identifier = request.form.get(
-            "username", ""
-        ).strip()
-
-        password = request.form.get(
-            "password", ""
-        )
+        password = request.form.get("password", "")
 
         try:
-
-            row = db.verify_login(
-                identifier,
-                password
-            )
+            row = db.verify_login(identifier, password)
 
         except Exception:
+            current_app.logger.exception("Firebase login failed")
 
-            current_app.logger.exception(
-                "Firebase login failed"
-            )
-
-            flash(
-                "Could not reach Firebase. "
-                "Please try again.",
-                "error"
-            )
+            flash("Could not reach Firebase. Please try again.", "error")
 
             return render_template("login.html")
 
         if not row:
-
-            flash(
-                "Invalid username/email or password.",
-                "error"
-            )
+            flash("Invalid username/email or password.", "error")
 
             return render_template("login.html")
 
         # Email verification required
         if not row.get("verified"):
-
             session["verify_user_id"] = row["id"]
 
-            flash(
-                "Please verify your email before logging in.",
-                "error"
-            )
+            flash("Please verify your email before logging in.", "error")
 
-            return redirect(
-                url_for("auth.verify")
-            )
+            return redirect(url_for("auth.verify"))
 
         # Authenticate user
-        login_user(
-            User(row),
-            remember=True
-        )
+        login_user(User(row), remember=True)
 
         # Retained for compatibility with existing Jaguar AI code.
         # Account-specific requests should use current_user.id.
-        state.set_current_user(
-            row["id"],
-            row["username"]
-        )
+        state.set_current_user(row["id"], row["username"])
 
-        flash(
-            f"Welcome back, {row['username']}!",
-            "success"
-        )
+        flash(f"Welcome back, {row['username']}!", "success")
 
         return redirect(url_for("home"))
 
@@ -353,6 +277,7 @@ def login():
 # ============================================================
 # LOGOUT
 # ============================================================
+
 
 @auth_bp.route("/logout", methods=["POST"])
 @login_required
@@ -367,23 +292,13 @@ def logout():
     # Clear Flask session
     session.clear()
 
-    response = redirect(
-        url_for("auth.login")
-    )
+    response = redirect(url_for("auth.login"))
 
     # Expire remember-me cookie
     response.delete_cookie(
-        current_app.config.get(
-            "REMEMBER_COOKIE_NAME",
-            "remember_token"
-        ),
-        path=current_app.config.get(
-            "REMEMBER_COOKIE_PATH",
-            "/"
-        ),
-        domain=current_app.config.get(
-            "REMEMBER_COOKIE_DOMAIN"
-        ),
+        current_app.config.get("REMEMBER_COOKIE_NAME", "remember_token"),
+        path=current_app.config.get("REMEMBER_COOKIE_PATH", "/"),
+        domain=current_app.config.get("REMEMBER_COOKIE_DOMAIN"),
     )
 
     return response
@@ -393,44 +308,28 @@ def logout():
 # EMAIL VERIFICATION
 # ============================================================
 
+
 @auth_bp.route("/verify", methods=["GET", "POST"])
 def verify():
 
     user_id = session.get("verify_user_id")
 
     if not user_id:
+        flash("No verification session found. Please register again.", "error")
 
-        flash(
-            "No verification session found. "
-            "Please register again.",
-            "error"
-        )
-
-        return redirect(
-            url_for("auth.register")
-        )
+        return redirect(url_for("auth.register"))
 
     # Fetch Firebase user
     user = db.get_user_by_id(user_id)
 
     if not user:
+        session.pop("verify_user_id", None)
 
-        session.pop(
-            "verify_user_id",
-            None
-        )
+        flash("Account not found. Please register again.", "error")
 
-        flash(
-            "Account not found. Please register again.",
-            "error"
-        )
-
-        return redirect(
-            url_for("auth.register")
-        )
+        return redirect(url_for("auth.register"))
 
     if request.method == "POST":
-
         action = request.form.get("action")
 
         # --------------------------
@@ -438,58 +337,38 @@ def verify():
         # --------------------------
 
         if action == "resend":
-
             otp = f"{secrets.randbelow(900_000) + 100_000}"
 
             user_email = user.get("email") if isinstance(user, dict) else None
             if not user_email:
-                flash(
-                    "Account has no email on file. Please register again.",
-                    "error"
-                )
+                flash("Account has no email on file. Please register again.", "error")
                 return render_template("verify.html")
 
             try:
-                db.save_otp(
-                    user_id,
-                    otp
-                )
+                db.save_otp(user_id, otp)
             except db.OTPResendRateLimitError as error:
                 flash(str(error), "error")
                 return render_template("verify.html")
             except Exception:
-                current_app.logger.exception(
-                    "Failed to save verification OTP"
-                )
+                current_app.logger.exception("Failed to save verification OTP")
                 flash(
-                    "We couldn't save the verification code. "
-                    "Please try again.",
-                    "error"
+                    "We couldn't save the verification code. Please try again.", "error"
                 )
                 return render_template("verify.html")
 
             try:
-                email_sent = email_utils.send_otp_email(
-                    user_email,
-                    otp
-                )
+                email_sent = email_utils.send_otp_email(user_email, otp)
             except Exception:
-                current_app.logger.exception(
-                    "Failed to send verification email"
-                )
+                current_app.logger.exception("Failed to send verification email")
                 email_sent = False
 
             if email_sent:
-                flash(
-                    "A new verification code has been "
-                    "sent to your email.",
-                    "info"
-                )
+                flash("A new verification code has been sent to your email.", "info")
             else:
                 flash(
                     "We couldn't send a verification code. "
                     "Check the email address and try again.",
-                    "error"
+                    "error",
                 )
 
             return render_template("verify.html")
@@ -498,40 +377,21 @@ def verify():
         # Verify OTP
         # --------------------------
 
-        otp = request.form.get(
-            "otp", ""
-        ).strip()
+        otp = request.form.get("otp", "").strip()
 
         if not otp:
-
-            flash(
-                "Please enter the OTP code.",
-                "error"
-            )
+            flash("Please enter the OTP code.", "error")
 
             return render_template("verify.html")
 
         if db.verify_otp(user_id, otp):
+            flash("Email verified successfully! You can now log in.", "success")
 
-            flash(
-                "Email verified successfully! "
-                "You can now log in.",
-                "success"
-            )
+            session.pop("verify_user_id", None)
 
-            session.pop(
-                "verify_user_id",
-                None
-            )
+            return redirect(url_for("auth.login"))
 
-            return redirect(
-                url_for("auth.login")
-            )
-
-        flash(
-            "Invalid or expired OTP code.",
-            "error"
-        )
+        flash("Invalid or expired OTP code.", "error")
 
         return render_template("verify.html")
 
@@ -542,16 +402,14 @@ def verify():
 # PROFILE CSRF PROTECTION
 # ============================================================
 
+
 def _profile_csrf_token():
     """
     Generate a session-bound security token for profile forms.
     """
 
     if "profile_csrf_token" not in session:
-
-        session["profile_csrf_token"] = (
-            secrets.token_urlsafe(32)
-        )
+        session["profile_csrf_token"] = secrets.token_urlsafe(32)
 
     return session["profile_csrf_token"]
 
@@ -561,53 +419,30 @@ def _check_profile_csrf():
     Reject profile POST requests with missing or invalid tokens.
     """
 
-    submitted = request.form.get(
-        "csrf_token",
-        ""
-    )
+    submitted = request.form.get("csrf_token", "")
 
-    expected = session.get(
-        "profile_csrf_token",
-        ""
-    )
+    expected = session.get("profile_csrf_token", "")
 
-    if (
-        not submitted
-        or not expected
-        or not secrets.compare_digest(
-            submitted,
-            expected
-        )
-    ):
-
-        abort(
-            400,
-            description="Invalid form security token."
-        )
+    if not submitted or not expected or not secrets.compare_digest(submitted, expected):
+        abort(400, description="Invalid form security token.")
 
 
 # ============================================================
 # VIEW PROFILE
 # ============================================================
 
+
 @auth_bp.route("/profile", methods=["GET"])
 @login_required
 def profile():
 
     try:
-        user = db.get_user_by_id(
-            str(current_user.id)
-        )
+        user = db.get_user_by_id(str(current_user.id))
 
     except Exception:
-        current_app.logger.exception(
-            "Unable to load user profile"
-        )
+        current_app.logger.exception("Unable to load user profile")
 
-        flash(
-            "Unable to load your profile.",
-            "error"
-        )
+        flash("Unable to load your profile.", "error")
 
         return redirect(url_for("home"))
 
@@ -615,14 +450,9 @@ def profile():
         logout_user()
         session.clear()
 
-        flash(
-            "Account not found. Please sign in again.",
-            "error"
-        )
+        flash("Account not found. Please sign in again.", "error")
 
-        return redirect(
-            url_for("auth.login")
-        )
+        return redirect(url_for("auth.login"))
 
     # Generate signed URL for private Supabase profile photo.
     profile_photo_url = ""
@@ -631,20 +461,16 @@ def profile():
 
     if photo_path:
         try:
-            profile_photo_url = db.get_profile_photo_url(
-                str(current_user.id)
-            )
+            profile_photo_url = db.get_profile_photo_url(str(current_user.id))
 
         except Exception:
-            current_app.logger.exception(
-                "Unable to load profile photo"
-            )
+            current_app.logger.exception("Unable to load profile photo")
 
     return render_template(
         "profile.html",
         user=user,
         profile_photo_url=profile_photo_url,
-        csrf_token=_profile_csrf_token()
+        csrf_token=_profile_csrf_token(),
     )
 
 
@@ -652,108 +478,62 @@ def profile():
 # UPDATE PERSONAL INFORMATION
 # ============================================================
 
-@auth_bp.route(
-    "/profile/update",
-    methods=["POST"]
-)
+
+@auth_bp.route("/profile/update", methods=["POST"])
 @login_required
 def update_profile():
 
     _check_profile_csrf()
 
-    full_name = request.form.get(
-        "full_name",
-        ""
-    ).strip()
+    full_name = request.form.get("full_name", "").strip()
 
     # --------------------------
     # Validate full name
     # --------------------------
 
     if not full_name:
+        flash("Full name cannot be empty.", "error")
 
-        flash(
-            "Full name cannot be empty.",
-            "error"
-        )
-
-        return redirect(
-            url_for("auth.profile")
-        )
+        return redirect(url_for("auth.profile"))
 
     if len(full_name) > 100:
+        flash("Full name cannot exceed 100 characters.", "error")
 
-        flash(
-            "Full name cannot exceed 100 characters.",
-            "error"
-        )
-
-        return redirect(
-            url_for("auth.profile")
-        )
+        return redirect(url_for("auth.profile"))
 
     try:
+        db.update_user_profile(current_user.id, full_name)
 
-        db.update_user_profile(
-            current_user.id,
-            full_name
-        )
-
-        flash(
-            "Profile updated successfully!",
-            "success"
-        )
+        flash("Profile updated successfully!", "success")
 
     except db.DBError as e:
-
-        flash(
-            str(e),
-            "error"
-        )
+        flash(str(e), "error")
 
     except Exception:
+        current_app.logger.exception("Profile update failed")
 
-        current_app.logger.exception(
-            "Profile update failed"
-        )
+        flash("Unable to update your profile.", "error")
 
-        flash(
-            "Unable to update your profile.",
-            "error"
-        )
-
-    return redirect(
-        url_for("auth.profile")
-    )
+    return redirect(url_for("auth.profile"))
 
 
 # ============================================================
 # UPLOAD PROFILE PHOTO
 # ============================================================
 
-@auth_bp.route(
-    "/profile/photo",
-    methods=["POST"]
-)
+
+@auth_bp.route("/profile/photo", methods=["POST"])
 @login_required
 def upload_profile_photo():
 
     _check_profile_csrf()
 
-    photo = request.files.get(
-        "profile_photo"
-    )
+    photo = request.files.get("profile_photo")
 
     if not photo or not photo.filename:
+        flash("Please select a profile photo.", "error")
 
-        flash(
-            "Please select a profile photo.",
-            "error"
-        )
-
-        return redirect(
-            url_for("auth.profile")
-        )
+        return redirect(url_for("auth.profile"))
 
     # Maximum file size: 5 MB
     max_size = 5 * 1024 * 1024
@@ -761,54 +541,31 @@ def upload_profile_photo():
     raw = photo.stream.read(max_size + 1)
 
     if len(raw) > max_size:
+        flash("Profile photo must be smaller than 5 MB.", "error")
 
-        flash(
-            "Profile photo must be smaller than 5 MB.",
-            "error"
-        )
-
-        return redirect(
-            url_for("auth.profile")
-        )
+        return redirect(url_for("auth.profile"))
 
     try:
-
         # --------------------------
         # Validate actual image
         # --------------------------
 
         with Image.open(io.BytesIO(raw)) as source:
-
-            if source.format not in (
-                "JPEG",
-                "PNG",
-                "WEBP"
-            ):
-
-                raise ValueError(
-                    "Unsupported image format."
-                )
+            if source.format not in ("JPEG", "PNG", "WEBP"):
+                raise ValueError("Unsupported image format.")
 
             # Reject excessively large image dimensions
             if source.width * source.height > 20_000_000:
-
-                raise ValueError(
-                    "Image dimensions are too large."
-                )
+                raise ValueError("Image dimensions are too large.")
 
             source.load()
 
             image = source.convert("RGB")
 
         # Resize while preserving aspect ratio
-        image.thumbnail(
-            (512, 512),
-            Image.Resampling.LANCZOS
-        )
+        image.thumbnail((512, 512), Image.Resampling.LANCZOS)
 
-        filename = (
-            f"{uuid.uuid4().hex}.jpg"
-        )
+        filename = f"{uuid.uuid4().hex}.jpg"
         image_buffer = io.BytesIO()
         image.save(image_buffer, format="JPEG", quality=88, optimize=True)
         image_buffer.seek(0)
@@ -821,134 +578,69 @@ def upload_profile_photo():
         finally:
             image_buffer.close()
 
-        flash(
-            "Profile photo updated successfully!",
-            "success"
-        )
+        flash("Profile photo updated successfully!", "success")
 
-    except (
-        UnidentifiedImageError,
-        ValueError,
-        OSError,
-        Image.DecompressionBombError
-    ):
-
-        flash(
-            "Please upload a valid JPG, PNG, "
-            "or WebP image.",
-            "error"
-        )
+    except (UnidentifiedImageError, ValueError, OSError, Image.DecompressionBombError):
+        flash("Please upload a valid JPG, PNG, or WebP image.", "error")
 
     except Exception:
+        current_app.logger.exception("Profile photo upload failed")
 
-        current_app.logger.exception(
-            "Profile photo upload failed"
-        )
+        flash("Unable to upload your profile photo.", "error")
 
-        flash(
-            "Unable to upload your profile photo.",
-            "error"
-        )
-
-    return redirect(
-        url_for("auth.profile")
-    )
+    return redirect(url_for("auth.profile"))
 
 
 # ============================================================
 # CHANGE PASSWORD
 # ============================================================
 
-@auth_bp.route(
-    "/profile/password",
-    methods=["POST"]
-)
+
+@auth_bp.route("/profile/password", methods=["POST"])
 @login_required
 def update_password():
 
     _check_profile_csrf()
 
-    current_password = request.form.get(
-        "current_password",
-        ""
-    )
+    current_password = request.form.get("current_password", "")
 
-    new_password = request.form.get(
-        "new_password",
-        ""
-    )
+    new_password = request.form.get("new_password", "")
 
-    confirm_password = request.form.get(
-        "confirm_password",
-        ""
-    )
+    confirm_password = request.form.get("confirm_password", "")
 
     # --------------------------
     # Validate input
     # --------------------------
 
     if not current_password:
+        flash("Please enter your current password.", "error")
 
-        flash(
-            "Please enter your current password.",
-            "error"
-        )
-
-        return redirect(
-            url_for("auth.profile")
-        )
+        return redirect(url_for("auth.profile"))
 
     if not new_password:
+        flash("Please enter a new password.", "error")
 
-        flash(
-            "Please enter a new password.",
-            "error"
-        )
-
-        return redirect(
-            url_for("auth.profile")
-        )
+        return redirect(url_for("auth.profile"))
 
     if new_password != confirm_password:
+        flash("New passwords do not match.", "error")
 
-        flash(
-            "New passwords do not match.",
-            "error"
-        )
-
-        return redirect(
-            url_for("auth.profile")
-        )
+        return redirect(url_for("auth.profile"))
 
     if len(new_password) < 8:
+        flash("New password must contain at least 8 characters.", "error")
 
-        flash(
-            "New password must contain at least "
-            "8 characters.",
-            "error"
-        )
-
-        return redirect(
-            url_for("auth.profile")
-        )
+        return redirect(url_for("auth.profile"))
 
     # --------------------------
     # Update Firebase password
     # --------------------------
 
     try:
-
-        db.change_user_password(
-            current_user.id,
-            current_password,
-            new_password
-        )
+        db.change_user_password(current_user.id, current_password, new_password)
 
         # Clear compatibility state
-        state.set_current_user(
-            None,
-            None
-        )
+        state.set_current_user(None, None)
 
         # End current login
         logout_user()
@@ -956,52 +648,25 @@ def update_password():
         # Clear session
         session.clear()
 
-        flash(
-            "Password updated successfully! "
-            "Please sign in again.",
-            "success"
-        )
+        flash("Password updated successfully! Please sign in again.", "success")
 
-        response = redirect(
-            url_for("auth.login")
-        )
+        response = redirect(url_for("auth.login"))
 
         # Expire remember-me cookie
         response.delete_cookie(
-            current_app.config.get(
-                "REMEMBER_COOKIE_NAME",
-                "remember_token"
-            ),
-            path=current_app.config.get(
-                "REMEMBER_COOKIE_PATH",
-                "/"
-            ),
-            domain=current_app.config.get(
-                "REMEMBER_COOKIE_DOMAIN"
-            ),
+            current_app.config.get("REMEMBER_COOKIE_NAME", "remember_token"),
+            path=current_app.config.get("REMEMBER_COOKIE_PATH", "/"),
+            domain=current_app.config.get("REMEMBER_COOKIE_DOMAIN"),
         )
 
         return response
 
     except db.DBError as e:
-
-        flash(
-            str(e),
-            "error"
-        )
+        flash(str(e), "error")
 
     except Exception:
+        current_app.logger.exception("Password update failed")
 
-        current_app.logger.exception(
-            "Password update failed"
-        )
+        flash("Unable to update your password. Please try again.", "error")
 
-        flash(
-            "Unable to update your password. "
-            "Please try again.",
-            "error"
-        )
-
-    return redirect(
-        url_for("auth.profile")
-    )
+    return redirect(url_for("auth.profile"))

@@ -14,59 +14,73 @@ from tool_executor import ToolExecutor
 class PlanValidationTests(unittest.TestCase):
     def test_rejects_unknown_dependencies(self):
         with self.assertRaisesRegex(PlanValidationError, "unknown step"):
-            validate_plan({
-                "goal": "invalid",
-                "steps": [{
-                    "id": "step_1",
-                    "tool": "list_directory",
-                    "input": {"path": "."},
-                    "depends_on": ["missing"],
-                }],
-            })
+            validate_plan(
+                {
+                    "goal": "invalid",
+                    "steps": [
+                        {
+                            "id": "step_1",
+                            "tool": "list_directory",
+                            "input": {"path": "."},
+                            "depends_on": ["missing"],
+                        }
+                    ],
+                }
+            )
 
     def test_rejects_cycles(self):
         with self.assertRaisesRegex(PlanValidationError, "cycle"):
-            validate_plan({
-                "goal": "invalid",
-                "steps": [
-                    {
-                        "id": "step_1",
-                        "tool": "list_directory",
-                        "input": {"path": "."},
-                        "depends_on": ["step_2"],
-                    },
-                    {
-                        "id": "step_2",
-                        "tool": "list_directory",
-                        "input": {"path": "."},
-                        "depends_on": ["step_1"],
-                    },
-                ],
-            })
+            validate_plan(
+                {
+                    "goal": "invalid",
+                    "steps": [
+                        {
+                            "id": "step_1",
+                            "tool": "list_directory",
+                            "input": {"path": "."},
+                            "depends_on": ["step_2"],
+                        },
+                        {
+                            "id": "step_2",
+                            "tool": "list_directory",
+                            "input": {"path": "."},
+                            "depends_on": ["step_1"],
+                        },
+                    ],
+                }
+            )
 
     def test_rejects_unknown_tools(self):
         with self.assertRaisesRegex(PlanValidationError, "not allowed"):
-            validate_plan({
-                "goal": "invalid",
-                "steps": [{
-                    "id": "step_1",
-                    "tool": "execute_python",
-                    "input": {},
-                    "depends_on": [],
-                }],
-            })
+            validate_plan(
+                {
+                    "goal": "invalid",
+                    "steps": [
+                        {
+                            "id": "step_1",
+                            "tool": "execute_python",
+                            "input": {},
+                            "depends_on": [],
+                        }
+                    ],
+                }
+            )
 
     def test_rejects_invalid_tool_arguments_before_execution(self):
         with self.assertRaisesRegex(PlanValidationError, "Missing required"):
-            validate_plan({
-                "goal": "invalid",
-                "steps": [{
-                    "id": "step_1",
-                    "tool": "write_file",
-                    "input": {"path": "main.py"},
-                    "depends_on": [],
-                }],
-            })
+            validate_plan(
+                {
+                    "goal": "invalid",
+                    "steps": [
+                        {
+                            "id": "step_1",
+                            "tool": "write_file",
+                            "input": {"path": "main.py"},
+                            "depends_on": [],
+                        }
+                    ],
+                }
+            )
 
     def test_planner_parses_json_responses(self):
         from planner import parse_plan
@@ -95,14 +109,18 @@ class PlanValidationTests(unittest.TestCase):
 
     def test_planner_rejects_missing_step_ids(self):
         with self.assertRaisesRegex(PlanValidationError, "exactly id"):
-            validate_plan({
-                "goal": "invalid",
-                "steps": [{
-                    "tool": "list_directory",
-                    "input": {"path": "."},
-                    "depends_on": [],
-                }],
-            })
+            validate_plan(
+                {
+                    "goal": "invalid",
+                    "steps": [
+                        {
+                            "tool": "list_directory",
+                            "input": {"path": "."},
+                            "depends_on": [],
+                        }
+                    ],
+                }
+            )
 
 
 class PlanExecutionTests(unittest.TestCase):
@@ -112,24 +130,28 @@ class PlanExecutionTests(unittest.TestCase):
         self.executor = ToolExecutor(workspace_dir=self.temp_dir.name)
 
     def test_pauses_and_resumes_for_each_confirmation(self):
-        result = execute_plan({
-            "goal": "Create two configuration files",
-            "response": "",
-            "steps": [
-                {
-                    "id": "settings",
-                    "tool": "write_file",
-                    "input": {"path": "settings.ini", "content": "mode=safe\n"},
-                    "depends_on": [],
-                },
-                {
-                    "id": "config",
-                    "tool": "write_file",
-                    "input": {"path": "config.toml", "content": "enabled=true\n"},
-                    "depends_on": [],
-                },
-            ],
-        }, self.executor, continuation={"provider": "Gemini", "messages": []})
+        result = execute_plan(
+            {
+                "goal": "Create two configuration files",
+                "response": "",
+                "steps": [
+                    {
+                        "id": "settings",
+                        "tool": "write_file",
+                        "input": {"path": "settings.ini", "content": "mode=safe\n"},
+                        "depends_on": [],
+                    },
+                    {
+                        "id": "config",
+                        "tool": "write_file",
+                        "input": {"path": "config.toml", "content": "enabled=true\n"},
+                        "depends_on": [],
+                    },
+                ],
+            },
+            self.executor,
+            continuation={"provider": "Gemini", "messages": []},
+        )
 
         self.assertEqual(result["kind"], "confirmation")
         self.assertIn("settings.ini", result["envelope"]["prompt"])
@@ -150,7 +172,9 @@ class PlanExecutionTests(unittest.TestCase):
         result = resume_plan(result["envelope"]["token"], "yes", self.executor)
         self.assertTrue(result["success"])
         self.assertEqual(result["continuation"]["provider"], "Gemini")
-        self.assertTrue(os.path.isfile(os.path.join(self.temp_dir.name, "settings.ini")))
+        self.assertTrue(
+            os.path.isfile(os.path.join(self.temp_dir.name, "settings.ini"))
+        )
         self.assertTrue(os.path.isfile(os.path.join(self.temp_dir.name, "config.toml")))
         self.assertEqual(
             [step["status"] for step in result["plan"]["steps"]],
@@ -164,23 +188,27 @@ class PlanExecutionTests(unittest.TestCase):
             workspace_dir=self.temp_dir.name,
             user_id="document-owner",
         )
-        result = execute_plan({
-            "goal": "Create two related document files",
-            "steps": [
-                {
-                    "id": "first",
-                    "tool": "write_file",
-                    "input": {"path": "documents/first.txt", "content": "first"},
-                    "depends_on": [],
-                },
-                {
-                    "id": "second",
-                    "tool": "write_file",
-                    "input": {"path": "documents/second.txt", "content": "second"},
-                    "depends_on": [],
-                },
-            ],
-        }, executor, continuation={"user_id": "document-owner"})
+        result = execute_plan(
+            {
+                "goal": "Create two related document files",
+                "steps": [
+                    {
+                        "id": "first",
+                        "tool": "write_file",
+                        "input": {"path": "documents/first.txt", "content": "first"},
+                        "depends_on": [],
+                    },
+                    {
+                        "id": "second",
+                        "tool": "write_file",
+                        "input": {"path": "documents/second.txt", "content": "second"},
+                        "depends_on": [],
+                    },
+                ],
+            },
+            executor,
+            continuation={"user_id": "document-owner"},
+        )
 
         self.assertEqual(result["kind"], "result")
         self.assertTrue(result["success"])
@@ -261,15 +289,21 @@ class PlanExecutionTests(unittest.TestCase):
             workspace_dir=self.temp_dir.name,
             user_id="account-2",
         )
-        result = execute_plan({
-            "goal": "Create a configuration file",
-            "steps": [{
-                "id": "config",
-                "tool": "write_file",
-                "input": {"path": "settings.ini", "content": "mode=safe"},
-                "depends_on": [],
-            }],
-        }, owner_executor, continuation={"user_id": "account-1"})
+        result = execute_plan(
+            {
+                "goal": "Create a configuration file",
+                "steps": [
+                    {
+                        "id": "config",
+                        "tool": "write_file",
+                        "input": {"path": "settings.ini", "content": "mode=safe"},
+                        "depends_on": [],
+                    }
+                ],
+            },
+            owner_executor,
+            continuation={"user_id": "account-1"},
+        )
         token = result["envelope"]["token"]
 
         rejected = resume_plan(token, "yes", other_executor)
@@ -277,32 +311,42 @@ class PlanExecutionTests(unittest.TestCase):
 
         resumed = resume_plan(token, "yes", owner_executor)
         self.assertTrue(resumed["success"])
-        self.assertTrue(os.path.isfile(os.path.join(self.temp_dir.name, "settings.ini")))
+        self.assertTrue(
+            os.path.isfile(os.path.join(self.temp_dir.name, "settings.ini"))
+        )
 
     def test_existing_folder_is_satisfied_and_plan_continues(self):
         os.mkdir(os.path.join(self.temp_dir.name, "AI_Project"))
 
-        result = execute_plan({
-            "goal": "Ensure folder exists and add a Python file",
-            "steps": [
-                {
-                    "id": "folder",
-                    "tool": "create_folder",
-                    "input": {"path": "AI_Project"},
-                    "depends_on": [],
-                },
-                {
-                    "id": "file",
-                    "tool": "write_file",
-                    "input": {"path": "AI_Project/main.py", "content": "print('ready')"},
-                    "depends_on": ["folder"],
-                },
-            ],
-        }, self.executor)
+        result = execute_plan(
+            {
+                "goal": "Ensure folder exists and add a Python file",
+                "steps": [
+                    {
+                        "id": "folder",
+                        "tool": "create_folder",
+                        "input": {"path": "AI_Project"},
+                        "depends_on": [],
+                    },
+                    {
+                        "id": "file",
+                        "tool": "write_file",
+                        "input": {
+                            "path": "AI_Project/main.py",
+                            "content": "print('ready')",
+                        },
+                        "depends_on": ["folder"],
+                    },
+                ],
+            },
+            self.executor,
+        )
 
         self.assertEqual(result["kind"], "result")
         self.assertTrue(result["success"])
-        self.assertTrue(os.path.isfile(os.path.join(self.temp_dir.name, "AI_Project", "main.py")))
+        self.assertTrue(
+            os.path.isfile(os.path.join(self.temp_dir.name, "AI_Project", "main.py"))
+        )
 
     def test_open_folder_is_confined_and_executes_without_confirmation(self):
         os.mkdir(os.path.join(self.temp_dir.name, "AI_Project"))
@@ -320,36 +364,41 @@ class PlanExecutionTests(unittest.TestCase):
         self.assertFalse(outside["success"])
 
     def test_failure_blocks_dependents_but_runs_independent_steps(self):
-        result = execute_plan({
-            "goal": "Read a missing file and inspect the workspace",
-            "steps": [
-                {
-                    "id": "read",
-                    "tool": "read_file",
-                    "input": {"path": "missing.txt"},
-                    "depends_on": [],
-                },
-                {
-                    "id": "write",
-                    "tool": "write_file",
-                    "input": {"path": "dependent.txt", "content": "not written"},
-                    "depends_on": ["read"],
-                },
-                {
-                    "id": "list",
-                    "tool": "list_directory",
-                    "input": {"path": "."},
-                    "depends_on": [],
-                },
-            ],
-        }, self.executor)
+        result = execute_plan(
+            {
+                "goal": "Read a missing file and inspect the workspace",
+                "steps": [
+                    {
+                        "id": "read",
+                        "tool": "read_file",
+                        "input": {"path": "missing.txt"},
+                        "depends_on": [],
+                    },
+                    {
+                        "id": "write",
+                        "tool": "write_file",
+                        "input": {"path": "dependent.txt", "content": "not written"},
+                        "depends_on": ["read"],
+                    },
+                    {
+                        "id": "list",
+                        "tool": "list_directory",
+                        "input": {"path": "."},
+                        "depends_on": [],
+                    },
+                ],
+            },
+            self.executor,
+        )
 
         self.assertFalse(result["success"])
         self.assertEqual(
             [step["status"] for step in result["plan"]["steps"]],
             ["failed", "blocked", "completed"],
         )
-        self.assertFalse(os.path.exists(os.path.join(self.temp_dir.name, "dependent.txt")))
+        self.assertFalse(
+            os.path.exists(os.path.join(self.temp_dir.name, "dependent.txt"))
+        )
 
     def test_unverified_step_blocks_dependent_steps(self):
         plan = {
@@ -395,29 +444,32 @@ class PlanExecutionTests(unittest.TestCase):
         )
 
     def test_denial_blocks_dependent_steps(self):
-        result = execute_plan({
-            "goal": "Type and then press Enter",
-            "steps": [
-                {
-                    "id": "type",
-                    "tool": "desktop_type",
-                    "input": {"text": "Hello"},
-                    "depends_on": [],
-                },
-                {
-                    "id": "press",
-                    "tool": "desktop_press",
-                    "input": {"key": "enter"},
-                    "depends_on": ["type"],
-                },
-                {
-                    "id": "list",
-                    "tool": "list_directory",
-                    "input": {"path": "."},
-                    "depends_on": [],
-                },
-            ],
-        }, self.executor)
+        result = execute_plan(
+            {
+                "goal": "Type and then press Enter",
+                "steps": [
+                    {
+                        "id": "type",
+                        "tool": "desktop_type",
+                        "input": {"text": "Hello"},
+                        "depends_on": [],
+                    },
+                    {
+                        "id": "press",
+                        "tool": "desktop_press",
+                        "input": {"key": "enter"},
+                        "depends_on": ["type"],
+                    },
+                    {
+                        "id": "list",
+                        "tool": "list_directory",
+                        "input": {"path": "."},
+                        "depends_on": [],
+                    },
+                ],
+            },
+            self.executor,
+        )
 
         result = resume_plan(result["envelope"]["token"], "no", self.executor)
 
@@ -449,7 +501,9 @@ class PlannerRoutingIntegrationTests(unittest.TestCase):
             with (
                 patch("router.state.get_llm_config", return_value=config),
                 patch("router.state.get_language", return_value="English"),
-                patch("router.state.get_and_clear_pending_attachment", return_value=None),
+                patch(
+                    "router.state.get_and_clear_pending_attachment", return_value=None
+                ),
                 patch("router.state.set_text"),
                 patch("router.agents.pick_agent", return_value="general"),
                 patch("router.agents.system_prompt_for", return_value="system"),
@@ -543,14 +597,16 @@ class PlannerRoutingIntegrationTests(unittest.TestCase):
                 "text": "The first part is complete.",
                 "plan": {
                     "goal": "Create and open a project",
-                    "steps": [{
-                        "id": "create",
-                        "tool": "create_folder",
-                        "input": {"path": "Project"},
-                        "depends_on": [],
-                        "status": "completed",
-                        "result": "Created Project.",
-                    }],
+                    "steps": [
+                        {
+                            "id": "create",
+                            "tool": "create_folder",
+                            "input": {"path": "Project"},
+                            "depends_on": [],
+                            "status": "completed",
+                            "result": "Created Project.",
+                        }
+                    ],
                 },
             }
             continuation = {"provider": "Gemini", "messages": []}
@@ -562,12 +618,14 @@ class PlannerRoutingIntegrationTests(unittest.TestCase):
                         {
                             "complete": False,
                             "response": "The folder still needs to be opened.",
-                            "steps": [{
-                                "id": "open",
-                                "tool": "open_folder",
-                                "input": {"path": "Project"},
-                                "depends_on": [],
-                            }],
+                            "steps": [
+                                {
+                                    "id": "open",
+                                    "tool": "open_folder",
+                                    "input": {"path": "Project"},
+                                    "depends_on": [],
+                                }
+                            ],
                         },
                         {
                             "complete": True,
@@ -584,12 +642,14 @@ class PlannerRoutingIntegrationTests(unittest.TestCase):
                         "text": "The folder still needs to be opened.",
                         "plan": {
                             "goal": "Create and open a project",
-                            "steps": [{
-                                "id": "open",
-                                "tool": "open_folder",
-                                "input": {"path": "Project"},
-                                "status": "completed",
-                            }],
+                            "steps": [
+                                {
+                                    "id": "open",
+                                    "tool": "open_folder",
+                                    "input": {"path": "Project"},
+                                    "status": "completed",
+                                }
+                            ],
                         },
                     },
                 ) as execute,
@@ -614,20 +674,22 @@ class PlannerRoutingIntegrationTests(unittest.TestCase):
             "text": "A recoverable problem occurred.",
             "plan": {
                 "goal": "Create a folder.",
-                "steps": [{
-                    "id": "create",
-                    "tool": "create_folder",
-                    "input": action,
-                    "depends_on": [],
-                    "status": "failed",
-                    "result": "Failed.",
-                    "observation": {
+                "steps": [
+                    {
+                        "id": "create",
+                        "tool": "create_folder",
+                        "input": action,
+                        "depends_on": [],
                         "status": "failed",
-                        "verified": False,
-                        "failure_type": "recoverable",
-                        "message": "Failed.",
-                    },
-                }],
+                        "result": "Failed.",
+                        "observation": {
+                            "status": "failed",
+                            "verified": False,
+                            "failure_type": "recoverable",
+                            "message": "Failed.",
+                        },
+                    }
+                ],
             },
         }
         continuation = {
@@ -641,12 +703,14 @@ class PlannerRoutingIntegrationTests(unittest.TestCase):
             return_value={
                 "complete": False,
                 "response": "Retry it.",
-                "steps": [{
-                    "id": "retry",
-                    "tool": "create_folder",
-                    "input": action,
-                    "depends_on": [],
-                }],
+                "steps": [
+                    {
+                        "id": "retry",
+                        "tool": "create_folder",
+                        "input": action,
+                        "depends_on": [],
+                    }
+                ],
             },
         ):
             result = router._review_plan_results(execution, continuation, {})
@@ -660,20 +724,22 @@ class PlannerRoutingIntegrationTests(unittest.TestCase):
             "text": "Permission denied.",
             "plan": {
                 "goal": "Write file.",
-                "steps": [{
-                    "id": "write",
-                    "tool": "write_file",
-                    "input": {"path": "restricted.txt", "content": "x"},
-                    "depends_on": [],
-                    "status": "failed",
-                    "result": "Permission denied.",
-                    "observation": {
+                "steps": [
+                    {
+                        "id": "write",
+                        "tool": "write_file",
+                        "input": {"path": "restricted.txt", "content": "x"},
+                        "depends_on": [],
                         "status": "failed",
-                        "verified": False,
-                        "failure_type": "unrecoverable",
-                        "message": "Permission denied.",
-                    },
-                }],
+                        "result": "Permission denied.",
+                        "observation": {
+                            "status": "failed",
+                            "verified": False,
+                            "failure_type": "unrecoverable",
+                            "message": "Permission denied.",
+                        },
+                    }
+                ],
             },
         }
         with patch("router.review_results") as review:

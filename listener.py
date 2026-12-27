@@ -13,7 +13,6 @@ CONFIRMATION_LISTEN_ATTEMPTS = 3
 
 
 class VoiceListener(threading.Thread):
-
     def __init__(self):
         super().__init__(daemon=True)
 
@@ -42,7 +41,7 @@ class VoiceListener(threading.Thread):
                 self.history_id = self.user_id
             self.running = True
         state.set_status("Listening...")
-        speak("Jaguar is online. How can I help you?",language=state.get_language())
+        speak("Jaguar is online. How can I help you?", language=state.get_language())
         print("Voice Listener Started")
 
     # -------------------------
@@ -77,7 +76,7 @@ class VoiceListener(threading.Thread):
             try:
                 if not stream.is_stopped():
                     stream.stop_stream()
-            except Exception as e:
+            except (AttributeError, OSError, RuntimeError) as e:
                 print("Could not interrupt microphone capture:", e)
 
     def _listen_for_confirmation(self, source, prompt):
@@ -111,7 +110,7 @@ class VoiceListener(threading.Thread):
                 if self._restart_microphone.is_set() or not self.running:
                     return None
                 raise
-            except Exception:
+            except (RuntimeError, TypeError, ValueError):
                 if self._restart_microphone.is_set() or not self.running:
                     return None
                 continue
@@ -164,9 +163,7 @@ class VoiceListener(threading.Thread):
         token = (response.get("envelope") or {}).get("token")
         if user_id is None:
             return self.router.process_with_confirmation(token, decision)
-        return self.router.process_with_confirmation(
-            token, decision, user_id=user_id
-        )
+        return self.router.process_with_confirmation(token, decision, user_id=user_id)
 
     # -------------------------
     # Shutdown Thread
@@ -208,9 +205,7 @@ class VoiceListener(threading.Thread):
                             state.set_status("Listening...")
 
                             audio = self.recognizer.listen(
-                                source,
-                                timeout=2,
-                                phrase_time_limit=8
+                                source, timeout=2, phrase_time_limit=8
                             )
 
                             sr_code = languages.get_sr_code(state.get_language())
@@ -230,7 +225,7 @@ class VoiceListener(threading.Thread):
                                 "stop listening",
                                 "go idle",
                                 "sleep",
-                                "stop"
+                                "stop",
                             ]:
                                 self.stop_listening()
                                 continue
@@ -246,19 +241,35 @@ class VoiceListener(threading.Thread):
                             )
 
                             # A multi-step plan may need approval more than once.
-                            if isinstance(response, dict) and response.get("type") == "needs_confirmation":
+                            if (
+                                isinstance(response, dict)
+                                and response.get("type") == "needs_confirmation"
+                            ):
                                 confirmation_deferred = False
-                                while isinstance(response, dict) and response.get("type") == "needs_confirmation":
-                                    if self._restart_microphone.is_set() or not self.running:
+                                while (
+                                    isinstance(response, dict)
+                                    and response.get("type") == "needs_confirmation"
+                                ):
+                                    if (
+                                        self._restart_microphone.is_set()
+                                        or not self.running
+                                    ):
                                         break
 
                                     envelope = response.get("envelope") or {}
-                                    prompt = envelope.get("prompt", "Confirm this action?")
+                                    prompt = envelope.get(
+                                        "prompt", "Confirm this action?"
+                                    )
 
                                     state.set_status("Awaiting confirmation...")
-                                    decision = self._listen_for_confirmation(source, prompt)
+                                    decision = self._listen_for_confirmation(
+                                        source, prompt
+                                    )
 
-                                    if self._restart_microphone.is_set() or not self.running:
+                                    if (
+                                        self._restart_microphone.is_set()
+                                        or not self.running
+                                    ):
                                         break
 
                                     try:
@@ -269,7 +280,13 @@ class VoiceListener(threading.Thread):
                                             user_id=user_id,
                                             history_id=history_id,
                                         )
-                                    except Exception as e:
+                                    except (
+                                        KeyError,
+                                        OSError,
+                                        RuntimeError,
+                                        TypeError,
+                                        ValueError,
+                                    ) as e:
                                         resolved = f"Sorry Sir, something went wrong running that action: {e}"
 
                                     if resolved is None:
@@ -277,7 +294,10 @@ class VoiceListener(threading.Thread):
                                         break
                                     response = resolved
 
-                                if self._restart_microphone.is_set() or not self.running:
+                                if (
+                                    self._restart_microphone.is_set()
+                                    or not self.running
+                                ):
                                     break
 
                                 if confirmation_deferred:
@@ -286,9 +306,7 @@ class VoiceListener(threading.Thread):
                                 if not state.is_muted():
                                     speak(response, language=state.get_language())
 
-                                state.add_history(
-                                    command, response, user_id=history_id
-                                )
+                                state.add_history(command, response, user_id=history_id)
                                 state.set_text(response)
                                 state.set_status("Listening...")
                                 continue
@@ -300,9 +318,7 @@ class VoiceListener(threading.Thread):
                             print(f"Jaguar: {response}")
 
                             state.set_text(response)
-                            state.add_history(
-                                command, response, user_id=history_id
-                            )
+                            state.add_history(command, response, user_id=history_id)
 
                             if not state.is_muted():
                                 speak(response, language=state.get_language())
@@ -325,13 +341,19 @@ class VoiceListener(threading.Thread):
                                 break
                             raise
 
-                        except Exception as e:
+                        except (
+                            AttributeError,
+                            KeyError,
+                            RuntimeError,
+                            TypeError,
+                            ValueError,
+                        ) as e:
                             if self._restart_microphone.is_set() or not self.running:
                                 break
                             print("Listener Error:", e)
                             state.set_status("Listening...")
 
-            except Exception as e:
+            except (OSError, RuntimeError, ValueError) as e:
                 if self.stop_event.is_set():
                     break
                 if self.running:

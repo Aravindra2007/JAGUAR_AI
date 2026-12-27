@@ -43,7 +43,9 @@ class ToolExecutorSafetyTests(unittest.TestCase):
 
     def test_list_directory_accepts_absolute_paths_outside_workspace(self):
         with tempfile.TemporaryDirectory() as external_dir:
-            with open(os.path.join(external_dir, "outside.txt"), "w", encoding="utf-8") as file:
+            with open(
+                os.path.join(external_dir, "outside.txt"), "w", encoding="utf-8"
+            ) as file:
                 file.write("listed, not read")
 
             result = self.executor.execute(
@@ -139,7 +141,10 @@ class ToolExecutorSafetyTests(unittest.TestCase):
                     patch.object(
                         self.executor.observer,
                         "verify",
-                        return_value={"verified": True, "message": "Application opened."},
+                        return_value={
+                            "verified": True,
+                            "message": "Application opened.",
+                        },
                     ),
                 ):
                     result = self.executor.execute(
@@ -186,7 +191,9 @@ class ToolExecutorSafetyTests(unittest.TestCase):
                 with open(path, "wb") as file:
                     file.write(b"placeholder")
 
-                with patch("file_reader.extract_text", return_value=extracted) as extract:
+                with patch(
+                    "file_reader.extract_text", return_value=extracted
+                ) as extract:
                     result = self.executor.execute("read_file", {"path": filename})
 
                 self.assertEqual(result["kind"], "result")
@@ -228,11 +235,14 @@ class ToolExecutorSafetyTests(unittest.TestCase):
             self.assertEqual(file.read(), "created while awaiting approval")
 
     def test_expired_confirmation_cannot_be_approved(self):
-        state.push_pending_confirmation("expired-token", {
-            "tool_name": "write_file",
-            "tool_input": {"path": "settings.ini", "content": "no"},
-            "expires_at": 0,
-        })
+        state.push_pending_confirmation(
+            "expired-token",
+            {
+                "tool_name": "write_file",
+                "tool_input": {"path": "settings.ini", "content": "no"},
+                "expires_at": 0,
+            },
+        )
 
         result = self.executor.execute_confirmed("expired-token", "yes")
 

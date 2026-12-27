@@ -33,11 +33,13 @@ def save_pending_plan(
         if step.get("observation") is not None
         and step["observation"] not in observations
     )
-    continuation_state.update({
-        "task_id": task_id,
-        "completed_steps": completed_steps,
-        "observations": observations,
-    })
+    continuation_state.update(
+        {
+            "task_id": task_id,
+            "completed_steps": completed_steps,
+            "observations": observations,
+        }
+    )
     with _lock:
         now = time.time()
         expired = [

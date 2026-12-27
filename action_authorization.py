@@ -56,7 +56,40 @@ def _is_sensitive_config_path(path: str) -> bool:
         "terraform.tfstate",
     }
     return (
-        bool(parts & sensitive_directories) or ".git/hooks" in normalized or name in sensitive_files or name.startswith(("credentials.", "secrets.", ".env.", "config.", "settings.")) or name in {".env", ".env.example", "requirements.txt", "pyproject.toml", "setup.cfg", "tox.ini", "dockerfile", "docker-compose.yml"} or name.endswith((".ini", ".toml", ".yaml", ".yml", ".conf", ".bicep", ".tf", ".pem", ".key", ".p12", ".pfx")) or f"/{normalized}".endswith(("/.vscode/tasks.json", "/.vscode/launch.json")) or "/.github/workflows/" in f"/{normalized}"
+        bool(parts & sensitive_directories)
+        or ".git/hooks" in normalized
+        or name in sensitive_files
+        or name.startswith(
+            ("credentials.", "secrets.", ".env.", "config.", "settings.")
+        )
+        or name
+        in {
+            ".env",
+            ".env.example",
+            "requirements.txt",
+            "pyproject.toml",
+            "setup.cfg",
+            "tox.ini",
+            "dockerfile",
+            "docker-compose.yml",
+        }
+        or name.endswith(
+            (
+                ".ini",
+                ".toml",
+                ".yaml",
+                ".yml",
+                ".conf",
+                ".bicep",
+                ".tf",
+                ".pem",
+                ".key",
+                ".p12",
+                ".pfx",
+            )
+        )
+        or f"/{normalized}".endswith(("/.vscode/tasks.json", "/.vscode/launch.json"))
+        or "/.github/workflows/" in f"/{normalized}"
     )
 
 
@@ -185,9 +218,7 @@ def consume_action_grant(
 def _purge_expired_grants() -> None:
     now = time.time()
     expired = [
-        token
-        for token, grant in _action_grants.items()
-        if grant["expires_at"] <= now
+        token for token, grant in _action_grants.items() if grant["expires_at"] <= now
     ]
     for token in expired:
         _action_grants.pop(token, None)

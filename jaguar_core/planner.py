@@ -25,13 +25,15 @@ from llm_client import LLMError, ask
 # Data model
 # ---------------------------------------------------------------
 
+
 @dataclass
 class PlanStep:
     """One executable step inside a plan."""
+
     id: int
-    action: str            # e.g. "open_website", "fill_form", "search_jobs"
-    description: str       # human-readable sentence for the chat UI
-    target: str | None = None   # url, search query, file path, ...
+    action: str  # e.g. "open_website", "fill_form", "search_jobs"
+    description: str  # human-readable sentence for the chat UI
+    target: str | None = None  # url, search query, file path, ...
     params: dict[str, Any] = field(default_factory=dict)
 
     def to_dict(self) -> dict[str, Any]:
@@ -42,7 +44,7 @@ class PlanStep:
 class Plan:
     goal: str
     steps: list[PlanStep]
-    source: str = "llm"   # "llm" or "fallback"
+    source: str = "llm"  # "llm" or "fallback"
 
     def to_dict(self) -> dict[str, Any]:
         return {
@@ -85,7 +87,9 @@ PLANNER_SYSTEM_PROMPT = (
 )
 
 
-def _build_planner_prompt(goal: str, context: str | None = None) -> list[dict[str, str]]:
+def _build_planner_prompt(
+    goal: str, context: str | None = None
+) -> list[dict[str, str]]:
     """Build the chat messages we send to the LLM to plan a goal."""
     user_msg = f"Goal: {goal}"
     if context:
@@ -115,7 +119,7 @@ def _extract_json(raw: str) -> str | None:
     start = raw.find("{")
     end = raw.rfind("}")
     if start != -1 and end != -1 and end > start:
-        return raw[start:end + 1]
+        return raw[start : end + 1]
     return None
 
 
@@ -143,7 +147,7 @@ def _parse_llm_json(goal: str, raw: str) -> Plan:
         raise ValueError("planner response had no steps")
 
     steps: list[PlanStep] = []
-    for i, item in enumerate(raw_steps[:12]):    # hard cap of 12 steps
+    for i, item in enumerate(raw_steps[:12]):  # hard cap of 12 steps
         if isinstance(item, dict):
             steps.append(_coerce_step(i, item))
 
@@ -160,23 +164,44 @@ def _parse_llm_json(goal: str, raw: str) -> Plan:
 # Used when the LLM is offline / fails / returns garbage. Far less
 # capable than the LLM path, but keeps the system useful.
 
+
 def _fallback_plan(goal: str) -> Plan:
     lowered = goal.lower()
 
     # IRCTC / train
     if any(k in lowered for k in ("train", "irctc", "railway")):
-        return Plan(goal=goal, source="fallback", steps=[
-            PlanStep(1, "open_website", "Open the IRCTC / MakeMyTrip train search page.",
-                     target="https://www.makemytrip.com/railways/"),
-            PlanStep(2, "search", "Search for the requested train journey on the page.",
-                     target=goal),
-            PlanStep(3, "fill_form", "Fill in the source, destination, and date fields.",
-                     params={"fields": ["from", "to", "date"]}),
-            PlanStep(4, "click", "Click the search button.", target="Search"),
-            PlanStep(5, "speak", "Tell the user the available trains.",
-                     target="Here are the trains I found."),
-            PlanStep(6, "done", "Goal accomplished."),
-        ])
+        return Plan(
+            goal=goal,
+            source="fallback",
+            steps=[
+                PlanStep(
+                    1,
+                    "open_website",
+                    "Open the IRCTC / MakeMyTrip train search page.",
+                    target="https://www.makemytrip.com/railways/",
+                ),
+                PlanStep(
+                    2,
+                    "search",
+                    "Search for the requested train journey on the page.",
+                    target=goal,
+                ),
+                PlanStep(
+                    3,
+                    "fill_form",
+                    "Fill in the source, destination, and date fields.",
+                    params={"fields": ["from", "to", "date"]},
+                ),
+                PlanStep(4, "click", "Click the search button.", target="Search"),
+                PlanStep(
+                    5,
+                    "speak",
+                    "Tell the user the available trains.",
+                    target="Here are the trains I found.",
+                ),
+                PlanStep(6, "done", "Goal accomplished."),
+            ],
+        )
 
     # Job apply
     if any(k in lowered for k in ("job", "internship", "apply", "hire")):
@@ -187,49 +212,103 @@ def _fallback_plan(goal: str) -> Plan:
                 count = max(1, min(50, int(m.group(1))))
             except ValueError:
                 count = 5
-        return Plan(goal=goal, source="fallback", steps=[
-            PlanStep(1, "open_website", "Open the job search portal.",
-                     target="https://www.linkedin.com/jobs/"),
-            PlanStep(2, "search_jobs", "Search for relevant roles for the user.",
-                     target=goal, params={"count": count}),
-            PlanStep(3, "filter_jobs", "Filter roles by location, remote, and relevance."),
-            PlanStep(4, "generate_answers", "Draft answers to common application questions."),
-            PlanStep(5, "apply_jobs", "Submit applications one by one.",
-                     params={"max": count}),
-            PlanStep(6, "store_results", "Save every application to the results database.",
-                     params={"kind": "job_apply"}),
-            PlanStep(7, "speak", "Tell the user how many applications were sent.",
-                     target=f"I applied to {count} roles for you."),
-            PlanStep(8, "done", "Goal accomplished."),
-        ])
+        return Plan(
+            goal=goal,
+            source="fallback",
+            steps=[
+                PlanStep(
+                    1,
+                    "open_website",
+                    "Open the job search portal.",
+                    target="https://www.linkedin.com/jobs/",
+                ),
+                PlanStep(
+                    2,
+                    "search_jobs",
+                    "Search for relevant roles for the user.",
+                    target=goal,
+                    params={"count": count},
+                ),
+                PlanStep(
+                    3, "filter_jobs", "Filter roles by location, remote, and relevance."
+                ),
+                PlanStep(
+                    4,
+                    "generate_answers",
+                    "Draft answers to common application questions.",
+                ),
+                PlanStep(
+                    5,
+                    "apply_jobs",
+                    "Submit applications one by one.",
+                    params={"max": count},
+                ),
+                PlanStep(
+                    6,
+                    "store_results",
+                    "Save every application to the results database.",
+                    params={"kind": "job_apply"},
+                ),
+                PlanStep(
+                    7,
+                    "speak",
+                    "Tell the user how many applications were sent.",
+                    target=f"I applied to {count} roles for you.",
+                ),
+                PlanStep(8, "done", "Goal accomplished."),
+            ],
+        )
 
     # Generic web search
     if any(k in lowered for k in ("search", "find", "look up", "google")):
-        return Plan(goal=goal, source="fallback", steps=[
-            PlanStep(1, "open_website", "Open Google search.",
-                     target="https://www.google.com"),
-            PlanStep(2, "search", "Run the user's search query.",
-                     target=goal),
-            PlanStep(3, "speak", "Summarise what was found.",
-                     target="Here's what I found."),
-            PlanStep(4, "done", "Goal accomplished."),
-        ])
+        return Plan(
+            goal=goal,
+            source="fallback",
+            steps=[
+                PlanStep(
+                    1,
+                    "open_website",
+                    "Open Google search.",
+                    target="https://www.google.com",
+                ),
+                PlanStep(2, "search", "Run the user's search query.", target=goal),
+                PlanStep(
+                    3,
+                    "speak",
+                    "Summarise what was found.",
+                    target="Here's what I found.",
+                ),
+                PlanStep(4, "done", "Goal accomplished."),
+            ],
+        )
 
     # Truly generic - just do a Google search
-    return Plan(goal=goal, source="fallback", steps=[
-        PlanStep(1, "open_website", "Open Google to look this up.",
-                 target="https://www.google.com"),
-        PlanStep(2, "search", "Search for the user's request.",
-                 target=goal),
-        PlanStep(3, "speak", "Speak the result back to the user.",
-                 target="I looked that up for you."),
-        PlanStep(4, "done", "Goal accomplished."),
-    ])
+    return Plan(
+        goal=goal,
+        source="fallback",
+        steps=[
+            PlanStep(
+                1,
+                "open_website",
+                "Open Google to look this up.",
+                target="https://www.google.com",
+            ),
+            PlanStep(2, "search", "Search for the user's request.", target=goal),
+            PlanStep(
+                3,
+                "speak",
+                "Speak the result back to the user.",
+                target="I looked that up for you.",
+            ),
+            PlanStep(4, "done", "Goal accomplished."),
+        ],
+    )
 
 
 # ---------------------------------------------------------------
 # Public API
 # ---------------------------------------------------------------
+
 
 def make_plan(
     goal: str,
@@ -245,10 +324,19 @@ def make_plan(
     keyword-based planner if anything goes wrong."""
     goal = (goal or "").strip()
     if not goal:
-        return Plan(goal="", steps=[
-            PlanStep(1, "speak", "I need a goal to plan for.", target="Please tell me what to do."),
-            PlanStep(2, "done", "Nothing to do."),
-        ], source="fallback")
+        return Plan(
+            goal="",
+            steps=[
+                PlanStep(
+                    1,
+                    "speak",
+                    "I need a goal to plan for.",
+                    target="Please tell me what to do.",
+                ),
+                PlanStep(2, "done", "Nothing to do."),
+            ],
+            source="fallback",
+        )
 
     messages = _build_planner_prompt(goal, memory_context)
     try:
@@ -265,6 +353,4 @@ def make_plan(
             return _parse_llm_json(goal, reply)
         return _fallback_plan(goal)
     except (LLMError, ValueError, json.JSONDecodeError, KeyError, TypeError):
-        return _fallback_plan(goal)
-    except Exception:
         return _fallback_plan(goal)

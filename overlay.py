@@ -1,6 +1,4 @@
-
-
-
+import logging
 import os
 import queue
 import tkinter as tk
@@ -8,9 +6,10 @@ from threading import current_thread, main_thread
 
 from PIL import Image, ImageDraw, ImageTk
 
+logger = logging.getLogger(__name__)
+
 
 class JaguarOverlay:
-
     def __init__(self, start_callback=None, stop_callback=None):
         self.root = None
 
@@ -66,10 +65,7 @@ class JaguarOverlay:
         mask = Image.new("L", size, 0)
 
         draw = ImageDraw.Draw(mask)
-        draw.ellipse(
-            (0, 0, size[0] - 1, size[1] - 1),
-            fill=255
-        )
+        draw.ellipse((0, 0, size[0] - 1, size[1] - 1), fill=255)
 
         img.putalpha(mask)
 
@@ -100,40 +96,22 @@ class JaguarOverlay:
         self.root.configure(bg="#101820")
 
         # Main frame
-        self.frame = tk.Frame(
-            self.root,
-            bg="#101820"
-        )
+        self.frame = tk.Frame(self.root, bg="#101820")
 
-        self.frame.pack(
-            fill="both",
-            expand=True
-        )
+        self.frame.pack(fill="both", expand=True)
 
         # Build square UI
         self.build_square_ui()
 
         # Mouse controls
-        self.root.bind(
-            "<Button-1>",
-            self.start_drag
-        )
+        self.root.bind("<Button-1>", self.start_drag)
 
-        self.root.bind(
-            "<B1-Motion>",
-            self.do_drag
-        )
+        self.root.bind("<B1-Motion>", self.do_drag)
 
-        self.root.bind(
-            "<ButtonRelease-1>",
-            self.on_click
-        )
+        self.root.bind("<ButtonRelease-1>", self.on_click)
 
         # Right click = close
-        self.root.bind(
-            "<Button-3>",
-            self.close_app
-        )
+        self.root.bind("<Button-3>", self.close_app)
 
         # Process external status updates
         self.process_queue()
@@ -145,12 +123,10 @@ class JaguarOverlay:
     def set_window_size(self):
 
         if self.expanded:
-
             width = 500
             height = 100
 
         else:
-
             width = 210
             height = 225
 
@@ -164,14 +140,11 @@ class JaguarOverlay:
             if x <= 0:
                 x = screen_width - width - 30
 
-        except Exception:
-
+        except tk.TclError:
             x = screen_width - width - 30
             y = 80
 
-        self.root.geometry(
-            f"{width}x{height}+{x}+{y}"
-        )
+        self.root.geometry(f"{width}x{height}+{x}+{y}")
 
     # ==========================================================
     # SQUARE UI
@@ -195,7 +168,7 @@ class JaguarOverlay:
             bd=0,
             cursor="hand2",
             activeforeground="white",
-            activebackground="#9b2c2c"
+            activebackground="#9b2c2c",
         )
         close_btn.pack(side="right", padx=5)
 
@@ -210,21 +183,15 @@ class JaguarOverlay:
             bd=0,
             cursor="hand2",
             activeforeground="white",
-            activebackground="#263238"
+            activebackground="#263238",
         )
         min_btn.pack(side="right", padx=5)
 
         self.canvas = tk.Canvas(
-            self.frame,
-            width=130,
-            height=130,
-            bg="#101820",
-            highlightthickness=0
+            self.frame, width=130, height=130, bg="#101820", highlightthickness=0
         )
 
-        self.canvas.pack(
-            pady=(8, 0)
-        )
+        self.canvas.pack(pady=(8, 0))
 
         # ------------------------------------------------------
         # LOGO
@@ -233,24 +200,12 @@ class JaguarOverlay:
         logo_path = "static/icon.png"
 
         if os.path.exists(logo_path):
-            self.logo_img = self.create_circle_image(
-                logo_path,
-                (76, 76)
-            )
-            self.canvas.create_image(
-                65,
-                65,
-                image=self.logo_img
-            )
+            self.logo_img = self.create_circle_image(logo_path, (76, 76))
+            self.canvas.create_image(65, 65, image=self.logo_img)
 
         else:
-
             self.canvas.create_text(
-                65,
-                65,
-                text="🐆",
-                font=("Segoe UI", 32),
-                fill="#20e6d7"
+                65, 65, text="🐆", font=("Segoe UI", 32), fill="#20e6d7"
             )
 
         # ------------------------------------------------------
@@ -258,13 +213,7 @@ class JaguarOverlay:
         # ------------------------------------------------------
 
         self.ring = self.canvas.create_oval(
-            25,
-            25,
-            105,
-            105,
-            outline="#20e6d7",
-            width=2,
-            state="hidden"
+            25, 25, 105, 105, outline="#20e6d7", width=2, state="hidden"
         )
 
         # ------------------------------------------------------
@@ -276,12 +225,10 @@ class JaguarOverlay:
             text="JAGUAR AI",
             font=("Segoe UI", 11, "bold"),
             fg="#20e6d7",
-            bg="#101820"
+            bg="#101820",
         )
 
-        title.pack(
-            pady=(0, 7)
-        )
+        title.pack(pady=(0, 7))
 
         # ------------------------------------------------------
         # STATUS
@@ -292,12 +239,9 @@ class JaguarOverlay:
             text=f"● {self.status}",
             font=("Segoe UI", 9, "bold"),
             fg="white",
-            bg=self.status_colors.get(
-                self.status,
-                "#263238"
-            ),
+            bg=self.status_colors.get(self.status, "#263238"),
             padx=15,
-            pady=5
+            pady=5,
         )
 
         self.status_label.pack()
@@ -311,20 +255,14 @@ class JaguarOverlay:
             text="Click to control",
             font=("Segoe UI", 7),
             fg="#78909c",
-            bg="#101820"
+            bg="#101820",
         )
 
-        hint.pack(
-            pady=(6, 0)
-        )
+        hint.pack(pady=(6, 0))
 
         # Restore listening animation
         if self.is_listening:
-
-            self.canvas.itemconfig(
-                self.ring,
-                state="normal"
-            )
+            self.canvas.itemconfig(self.ring, state="normal")
 
             self.animate_ring()
 
@@ -336,47 +274,26 @@ class JaguarOverlay:
 
         self.clear_frame()
 
-        self.root.configure(
-            bg="#101820"
-        )
+        self.root.configure(bg="#101820")
 
         # ------------------------------------------------------
         # LEFT LOGO
         # ------------------------------------------------------
 
-        logo_frame = tk.Frame(
-            self.frame,
-            bg="#101820"
-        )
+        logo_frame = tk.Frame(self.frame, bg="#101820")
 
-        logo_frame.pack(
-            side="left",
-            padx=(12, 8)
-        )
+        logo_frame.pack(side="left", padx=(12, 8))
 
         logo_path = "static/icon.png"
 
         if os.path.exists(logo_path):
+            self.logo_img = self.create_circle_image(logo_path, (60, 60))
 
-            self.logo_img = self.create_circle_image(
-                logo_path,
-                (60, 60)
-            )
-
-            logo = tk.Label(
-                logo_frame,
-                image=self.logo_img,
-                bg="#101820"
-            )
+            logo = tk.Label(logo_frame, image=self.logo_img, bg="#101820")
 
         else:
-
             logo = tk.Label(
-                logo_frame,
-                text="🐆",
-                font=("Segoe UI", 28),
-                fg="#20e6d7",
-                bg="#101820"
+                logo_frame, text="🐆", font=("Segoe UI", 28), fg="#20e6d7", bg="#101820"
             )
 
         logo.pack()
@@ -385,57 +302,37 @@ class JaguarOverlay:
         # JAGUAR INFO
         # ------------------------------------------------------
 
-        info = tk.Frame(
-            self.frame,
-            bg="#101820"
-        )
+        info = tk.Frame(self.frame, bg="#101820")
 
-        info.pack(
-            side="left",
-            padx=5
-        )
+        info.pack(side="left", padx=5)
 
         tk.Label(
             info,
             text="JAGUAR AI",
             font=("Segoe UI", 11, "bold"),
             fg="#20e6d7",
-            bg="#101820"
-        ).pack(
-            anchor="w"
-        )
+            bg="#101820",
+        ).pack(anchor="w")
 
         self.status_label = tk.Label(
             info,
             text=f"● {self.status}",
             font=("Segoe UI", 8, "bold"),
             fg="white",
-            bg=self.status_colors.get(
-                self.status,
-                "#263238"
-            ),
+            bg=self.status_colors.get(self.status, "#263238"),
             padx=10,
-            pady=4
+            pady=4,
         )
 
-        self.status_label.pack(
-            anchor="w",
-            pady=(5, 0)
-        )
+        self.status_label.pack(anchor="w", pady=(5, 0))
 
         # ------------------------------------------------------
         # CONTROL BUTTONS
         # ------------------------------------------------------
 
-        controls = tk.Frame(
-            self.frame,
-            bg="#101820"
-        )
+        controls = tk.Frame(self.frame, bg="#101820")
 
-        controls.pack(
-            side="left",
-            padx=15
-        )
+        controls.pack(side="left", padx=15)
 
         # START
         self.start_button = tk.Button(
@@ -451,14 +348,10 @@ class JaguarOverlay:
             bd=0,
             padx=14,
             pady=7,
-            cursor="hand2"
+            cursor="hand2",
         )
 
-        self.start_button.grid(
-            row=0,
-            column=0,
-            padx=4
-        )
+        self.start_button.grid(row=0, column=0, padx=4)
 
         # STOP
         self.stop_button = tk.Button(
@@ -474,14 +367,10 @@ class JaguarOverlay:
             bd=0,
             padx=14,
             pady=7,
-            cursor="hand2"
+            cursor="hand2",
         )
 
-        self.stop_button.grid(
-            row=0,
-            column=1,
-            padx=4
-        )
+        self.stop_button.grid(row=0, column=1, padx=4)
 
         # COLLAPSE
         self.collapse_button = tk.Button(
@@ -496,14 +385,10 @@ class JaguarOverlay:
             relief="flat",
             bd=0,
             width=3,
-            cursor="hand2"
+            cursor="hand2",
         )
 
-        self.collapse_button.grid(
-            row=0,
-            column=2,
-            padx=(8, 0)
-        )
+        self.collapse_button.grid(row=0, column=2, padx=(8, 0))
 
         # close button
         self.close_button = tk.Button(
@@ -518,13 +403,9 @@ class JaguarOverlay:
             relief="flat",
             bd=0,
             width=3,
-            cursor="hand2" 
+            cursor="hand2",
         )
-        self.close_button.grid(
-            row=0,
-            column=3,
-            padx=(4, 0)
-        )
+        self.close_button.grid(row=0, column=3, padx=(4, 0))
 
     # ==========================================================
     # RESTORE WINDOW
@@ -532,9 +413,7 @@ class JaguarOverlay:
 
     def restore_window(self, event=None):
         if self.root and self.root.state() == "normal":
-            self.root.after_idle(
-                lambda: self.root.overrideredirect(True)
-            )
+            self.root.after_idle(lambda: self.root.overrideredirect(True))
 
     # ==========================================================
     # CLEAR FRAME
@@ -590,24 +469,18 @@ class JaguarOverlay:
 
         self.running = True
 
-        self.update_status_internal(
-            "Listening..."
-        )
+        self.update_status_internal("Listening...")
 
         print("Jaguar AI STARTED")
 
         # Call your real Jaguar start function
         if self.start_callback:
-
             try:
                 self.start_callback()
 
-            except Exception as e:
-
-                print(
-                    "Start callback error:",
-                    e
-                )
+            except (OSError, RuntimeError, TypeError, ValueError) as e:
+                logger.exception("Start callback failed")
+                print("Start callback error:", e)
 
     # ==========================================================
     # STOP JAGUAR
@@ -620,24 +493,18 @@ class JaguarOverlay:
 
         self.running = False
 
-        self.update_status_internal(
-            "Idle"
-        )
+        self.update_status_internal("Idle")
 
         print("Jaguar AI STOPPED")
 
         # Call your real Jaguar stop function
         if self.stop_callback:
-
             try:
                 self.stop_callback()
 
-            except Exception as e:
-
-                print(
-                    "Stop callback error:",
-                    e
-                )
+            except (OSError, RuntimeError, TypeError, ValueError) as e:
+                logger.exception("Stop callback failed")
+                print("Stop callback error:", e)
 
     # ==========================================================
     # STATUS UPDATE
@@ -653,40 +520,24 @@ class JaguarOverlay:
         if not self.status_label:
             return
 
-        color = self.status_colors.get(
-            status,
-            "#263238"
-        )
+        color = self.status_colors.get(status, "#263238")
 
-        self.status_label.config(
-            text=f"● {status}",
-            bg=color
-        )
+        self.status_label.config(text=f"● {status}", bg=color)
 
         # Listening animation
         if status == "Listening...":
-
             self.is_listening = True
 
             if self.canvas and self.ring:
-
-                self.canvas.itemconfig(
-                    self.ring,
-                    state="normal"
-                )
+                self.canvas.itemconfig(self.ring, state="normal")
 
                 self.animate_ring()
 
         else:
-
             self.is_listening = False
 
             if self.canvas and self.ring:
-
-                self.canvas.itemconfig(
-                    self.ring,
-                    state="hidden"
-                )
+                self.canvas.itemconfig(self.ring, state="hidden")
 
     # ==========================================================
     # PUBLIC STATUS UPDATE
@@ -695,9 +546,7 @@ class JaguarOverlay:
     def update_status(self, status):
 
         # Put update into queue
-        self.update_queue.put(
-            ("status", status)
-        )
+        self.update_queue.put(("status", status))
 
     # ==========================================================
     # QUEUE PROCESSOR
@@ -709,12 +558,8 @@ class JaguarOverlay:
             return
 
         try:
-
             while True:
-
-                action, value = (
-                    self.update_queue.get_nowait()
-                )
+                action, value = self.update_queue.get_nowait()
 
                 if action == "status":
                     self.update_status_internal(value)
@@ -729,11 +574,7 @@ class JaguarOverlay:
             pass
 
         if self.root and not self._destroyed:
-
-            self.root.after(
-                50,
-                self.process_queue
-            )
+            self.root.after(50, self.process_queue)
 
     # ==========================================================
     # GLOWING RING
@@ -747,17 +588,13 @@ class JaguarOverlay:
         if not self.canvas or not self.ring:
             return
 
-        self.ring_radius += (
-            self.pulse_direction * 1.5
-        )
+        self.ring_radius += self.pulse_direction * 1.5
 
         if self.ring_radius >= 50:
-
             self.ring_radius = 50
             self.pulse_direction = -1
 
         elif self.ring_radius <= 36:
-
             self.ring_radius = 36
             self.pulse_direction = 1
 
@@ -768,23 +605,11 @@ class JaguarOverlay:
         x1 = center + self.ring_radius
         y1 = center + self.ring_radius
 
-        self.canvas.coords(
-            self.ring,
-            x0,
-            y0,
-            x1,
-            y1
-        )
+        self.canvas.coords(self.ring, x0, y0, x1, y1)
 
-        self.canvas.itemconfig(
-            self.ring,
-            outline="#20e6d7"
-        )
+        self.canvas.itemconfig(self.ring, outline="#20e6d7")
 
-        self.root.after(
-            45,
-            self.animate_ring
-        )
+        self.root.after(45, self.animate_ring)
 
     # ==========================================================
     # DRAG
@@ -800,21 +625,11 @@ class JaguarOverlay:
 
     def do_drag(self, event):
 
-        x = (
-            self.root.winfo_x()
-            + event.x_root
-            - self.drag_start_x
-        )
+        x = self.root.winfo_x() + event.x_root - self.drag_start_x
 
-        y = (
-            self.root.winfo_y()
-            + event.y_root
-            - self.drag_start_y
-        )
+        y = self.root.winfo_y() + event.y_root - self.drag_start_y
 
-        self.root.geometry(
-            f"+{x}+{y}"
-        )
+        self.root.geometry(f"+{x}+{y}")
 
         self.drag_start_x = event.x_root
         self.drag_start_y = event.y_root
@@ -832,7 +647,6 @@ class JaguarOverlay:
             return
 
         if not self.expanded:
-
             self.expand()
 
     # ==========================================================
@@ -861,7 +675,6 @@ class JaguarOverlay:
         self.create_overlay()
         self.root.mainloop()
 
-
     # ==========================================================
     # SHOW OVERLAY
     # ==========================================================
@@ -876,8 +689,10 @@ class JaguarOverlay:
 # YOUR JAGUAR FUNCTIONS
 # ==============================================================
 
+
 def start_jaguar_voice():
     import state
+
     listener = state.get_listener()
     if listener:
         print(">>> Overlay: Requesting Voice system start...")
@@ -885,8 +700,10 @@ def start_jaguar_voice():
     else:
         print(">>> Overlay Error: Listener not found in state")
 
+
 def stop_jaguar_voice():
     import state
+
     listener = state.get_listener()
     if listener:
         print(">>> Overlay: Requesting Voice system stop...")
@@ -899,8 +716,7 @@ def stop_jaguar_voice():
 # CREATE OVERLAY INSTANCE (Optional - for status updates)
 # ==============================================================
 overlay_instance = JaguarOverlay(
-    start_callback=start_jaguar_voice,
-    stop_callback=stop_jaguar_voice
+    start_callback=start_jaguar_voice, stop_callback=stop_jaguar_voice
 )
 
 
@@ -923,7 +739,6 @@ def start_overlay():
         overlay_instance.show_overlay()
 
 
-
 # ==============================================================
 # UPDATE OVERLAY FROM JAGUAR
 # ==============================================================
@@ -940,13 +755,10 @@ def update_overlay(status):
 # ==============================================================
 
 if __name__ == "__main__":
-
     start_overlay()
 
     import time
 
     time.sleep(2)
 
-    update_overlay(
-        "Idle"
-    )
+    update_overlay("Idle")

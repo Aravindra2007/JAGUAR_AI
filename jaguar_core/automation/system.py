@@ -18,12 +18,23 @@ import time
 from dataclasses import dataclass, field
 from typing import Any
 
+try:
+    from pyautogui import PyAutoGUIException as _PyAutoGUIException
+except ImportError:
+    _PyAutoGUIException = RuntimeError
+
+try:
+    from pyperclip import PyperclipException as _PyperclipException
+except ImportError:
+    _PyperclipException = RuntimeError
+
 
 def _try_import_pyautogui():
     try:
         import pyautogui  # type: ignore
+
         return pyautogui
-    except Exception:
+    except ImportError:
         return None
 
 
@@ -64,7 +75,7 @@ class SystemAutomation:
             else:
                 subprocess.Popen([name])
                 return SystemResult(True, "open_app", f"Started {name}")
-        except Exception as e:
+        except (OSError, RuntimeError, subprocess.SubprocessError, ValueError) as e:
             return SystemResult(False, "open_app", f"Could not open {name}: {e}")
 
     def close_window(self) -> SystemResult:
@@ -73,7 +84,13 @@ class SystemAutomation:
         try:
             self.pyautogui.hotkey("alt", "F4")
             return SystemResult(True, "close_window", "Sent Alt+F4.")
-        except Exception as e:
+        except (
+            OSError,
+            RuntimeError,
+            TypeError,
+            ValueError,
+            _PyAutoGUIException,
+        ) as e:
             return SystemResult(False, "close_window", str(e))
 
     # ----------------------------------------
@@ -84,9 +101,17 @@ class SystemAutomation:
         if not self.pyautogui:
             return SystemResult(False, "type", "PyAutoGUI not installed.")
         try:
-            self.pyautogui.typewrite(text, interval=interval) if text.isascii() else self.pyautogui.write(text, interval=interval)
+            self.pyautogui.typewrite(
+                text, interval=interval
+            ) if text.isascii() else self.pyautogui.write(text, interval=interval)
             return SystemResult(True, "type", f"Typed {len(text)} chars")
-        except Exception as e:
+        except (
+            OSError,
+            RuntimeError,
+            TypeError,
+            ValueError,
+            _PyAutoGUIException,
+        ) as e:
             return SystemResult(False, "type", str(e))
 
     def hotkey(self, *keys: str) -> SystemResult:
@@ -95,7 +120,13 @@ class SystemAutomation:
         try:
             self.pyautogui.hotkey(*keys)
             return SystemResult(True, "hotkey", f"Pressed {'+'.join(keys)}")
-        except Exception as e:
+        except (
+            OSError,
+            RuntimeError,
+            TypeError,
+            ValueError,
+            _PyAutoGUIException,
+        ) as e:
             return SystemResult(False, "hotkey", str(e))
 
     def press(self, key: str) -> SystemResult:
@@ -104,11 +135,18 @@ class SystemAutomation:
         try:
             self.pyautogui.press(key)
             return SystemResult(True, "press", f"Pressed {key}")
-        except Exception as e:
+        except (
+            OSError,
+            RuntimeError,
+            TypeError,
+            ValueError,
+            _PyAutoGUIException,
+        ) as e:
             return SystemResult(False, "press", str(e))
 
-    def click(self, x: int | None = None, y: int | None = None,
-              button: str = "left") -> SystemResult:
+    def click(
+        self, x: int | None = None, y: int | None = None, button: str = "left"
+    ) -> SystemResult:
         if not self.pyautogui:
             return SystemResult(False, "click", "PyAutoGUI not installed.")
         try:
@@ -117,7 +155,13 @@ class SystemAutomation:
             else:
                 self.pyautogui.click(x=int(x), y=int(y), button=button)
             return SystemResult(True, "click", "Clicked.")
-        except Exception as e:
+        except (
+            OSError,
+            RuntimeError,
+            TypeError,
+            ValueError,
+            _PyAutoGUIException,
+        ) as e:
             return SystemResult(False, "click", str(e))
 
     def wait(self, seconds: float) -> SystemResult:
@@ -131,15 +175,31 @@ class SystemAutomation:
     def clipboard_set(self, text: str) -> SystemResult:
         try:
             import pyperclip  # type: ignore
+
             pyperclip.copy(text)
             return SystemResult(True, "clipboard_set", "Copied to clipboard.")
-        except Exception as e:
+        except (
+            ImportError,
+            OSError,
+            RuntimeError,
+            TypeError,
+            ValueError,
+            _PyperclipException,
+        ) as e:
             return SystemResult(False, "clipboard_set", str(e))
 
     def clipboard_get(self) -> SystemResult:
         try:
             import pyperclip  # type: ignore
+
             txt = pyperclip.paste()
             return SystemResult(True, "clipboard_get", "OK", {"text": txt})
-        except Exception as e:
+        except (
+            ImportError,
+            OSError,
+            RuntimeError,
+            TypeError,
+            ValueError,
+            _PyperclipException,
+        ) as e:
             return SystemResult(False, "clipboard_get", str(e))

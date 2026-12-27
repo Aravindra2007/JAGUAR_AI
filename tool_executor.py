@@ -75,9 +75,12 @@ def _validate_tool_input(
     for key, value in tool_input.items():
         expected = properties[key].get("type")
         expected_type = python_types.get(expected)
-        if expected_type is not None and not isinstance(value, expected_type):
-            expected in {"integer", "number"} and isinstance(value, bool)
-        return f"Tool input '{key}' must be {expected}."
+        if expected_type is not None:
+            is_valid_type = isinstance(value, expected_type)
+            if expected in {"integer", "number"} and isinstance(value, bool):
+                is_valid_type = False
+            if not is_valid_type:
+                return f"Tool input '{key}' must be {expected}."
 
     return None
 

@@ -32,25 +32,29 @@ class ReminderManager:
                         if isinstance(fire_at, str):
                             fire_at = datetime.fromisoformat(fire_at)
                         if fire_at is None:
-                            fire_at = datetime.fromisoformat(
-                                reminder["fire_at_iso"]
-                            )
+                            fire_at = datetime.fromisoformat(reminder["fire_at_iso"])
                         # Treat naive datetimes as UTC, never as local time.
                         if fire_at.tzinfo is None:
                             fire_at = fire_at.replace(tzinfo=UTC)
                         fire_at = fire_at.astimezone(UTC)
-                        if now >= fire_at:
-                            if db.mark_reminder_delivered(
-                                str(user_id),
-                                reminder["id"],
-                            ):
-                                message = reminder.get("message", "Reminder!")
-                                state.set_status("Reminder Alert!")
-                                speak(
-                                    f"Reminder: {message}",
-                                    language=state.get_language(),
-                                )
-            except Exception as error:
+                        if now >= fire_at and db.mark_reminder_delivered(
+                            str(user_id),
+                            reminder["id"],
+                        ):
+                            message = reminder.get("message", "Reminder!")
+                            state.set_status("Reminder Alert!")
+                            speak(
+                                f"Reminder: {message}",
+                                language=state.get_language(),
+                            )
+            except (
+                db.DBError,
+                KeyError,
+                OSError,
+                RuntimeError,
+                TypeError,
+                ValueError,
+            ) as error:
                 print(f"[ReminderManager] Error: {error}")
             # Interruptible wait: stop() wakes this immediately.
             self._running.wait(30)

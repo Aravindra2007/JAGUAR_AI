@@ -33,13 +33,16 @@ class BrowserSSRFTests(unittest.TestCase):
             validate_public_url("https://example.org:8443/")
 
     def test_mixed_public_and_private_dns_answers_are_rejected(self):
-        with patch(
-            "jaguar_core.automation.public_proxy.socket.getaddrinfo",
-            return_value=[
-                _dns_record("8.8.8.8"),
-                _dns_record("10.0.0.12"),
-            ],
-        ), self.assertRaisesRegex(ValueError, "Private"):
+        with (
+            patch(
+                "jaguar_core.automation.public_proxy.socket.getaddrinfo",
+                return_value=[
+                    _dns_record("8.8.8.8"),
+                    _dns_record("10.0.0.12"),
+                ],
+            ),
+            self.assertRaisesRegex(ValueError, "Private"),
+        ):
             _resolve_public_addresses("rebind.example", 443)
 
     def test_connection_uses_validated_ip_and_rejects_rebinding(self):
@@ -70,8 +73,7 @@ class BrowserSSRFTests(unittest.TestCase):
         client = socket.create_connection((parsed.hostname, parsed.port), timeout=3)
         self.addCleanup(client.close)
         client.sendall(
-            b"GET http://127.0.0.1/admin HTTP/1.1\r\n"
-            b"Host: 127.0.0.1\r\n\r\n"
+            b"GET http://127.0.0.1/admin HTTP/1.1\r\nHost: 127.0.0.1\r\n\r\n"
         )
 
         response = client.recv(4096)

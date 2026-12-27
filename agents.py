@@ -34,8 +34,13 @@ AGENTS: dict[str, dict] = {
     "study_buddy": {
         "label": "📘 Study Buddy",
         "keywords": [
-            "explain", "how does", "why does", "define", "concept",
-            "understand", "help me learn",
+            "explain",
+            "how does",
+            "why does",
+            "define",
+            "concept",
+            "understand",
+            "help me learn",
         ],
         "system_prompt": (
             "You are Study Buddy, a patient tutor for a student. "
@@ -48,9 +53,17 @@ AGENTS: dict[str, dict] = {
     "planner": {
         "label": "🗓️ Planner",
         "keywords": [
-            "schedule", "deadline", "due", "plan my", "timetable",
-            "remind me", "reminder", "when is", "how many days until",
-            "assignment due", "exam date",
+            "schedule",
+            "deadline",
+            "due",
+            "plan my",
+            "timetable",
+            "remind me",
+            "reminder",
+            "when is",
+            "how many days until",
+            "assignment due",
+            "exam date",
         ],
         "system_prompt": (
             "You are Planner, a scheduling assistant for a student. "
@@ -64,8 +77,14 @@ AGENTS: dict[str, dict] = {
     "notes": {
         "label": "📝 Notes & Summarizer",
         "keywords": [
-            "summarize", "summarise", "tl;dr", "key points", "notes on",
-            "condense", "shorten this", "bullet points",
+            "summarize",
+            "summarise",
+            "tl;dr",
+            "key points",
+            "notes on",
+            "condense",
+            "shorten this",
+            "bullet points",
         ],
         "system_prompt": (
             "You are Notes, a summarization assistant. Turn whatever "
@@ -77,8 +96,12 @@ AGENTS: dict[str, dict] = {
     "quiz": {
         "label": "🧠 Quiz Maker",
         "keywords": [
-            "quiz me", "test me", "flashcard", "practice questions",
-            "make questions", "ask me questions",
+            "quiz me",
+            "test me",
+            "flashcard",
+            "practice questions",
+            "make questions",
+            "ask me questions",
         ],
         "system_prompt": (
             "You are Quiz Maker. Given a topic or notes from the "
@@ -90,8 +113,14 @@ AGENTS: dict[str, dict] = {
     "research": {
         "label": "🔎 Research Assistant",
         "keywords": [
-            "find sources", "research", "cite", "citation", "reference",
-            "bibliography", "compare theories", "literature on",
+            "find sources",
+            "research",
+            "cite",
+            "citation",
+            "reference",
+            "bibliography",
+            "compare theories",
+            "literature on",
         ],
         "system_prompt": (
             "You are Research Assistant. Help the student structure "
@@ -104,8 +133,14 @@ AGENTS: dict[str, dict] = {
     "wellness": {
         "label": "💬 Focus & Wellness Check-in",
         "keywords": [
-            "stressed", "overwhelmed", "burnt out", "burned out",
-            "can't focus", "cant focus", "procrastinating", "anxious",
+            "stressed",
+            "overwhelmed",
+            "burnt out",
+            "burned out",
+            "can't focus",
+            "cant focus",
+            "procrastinating",
+            "anxious",
             "tired of studying",
         ],
         "system_prompt": (
@@ -142,8 +177,14 @@ def system_prompt_for(agent_key: str, base_prompt: str = "") -> str:
     persona."""
     agent = AGENTS.get(agent_key, AGENTS[DEFAULT_AGENT])
     if base_prompt and agent_key != DEFAULT_AGENT:
-        return f"{base_prompt}\n\nRight now, act specifically as: {agent['system_prompt']}"
-    return agent["system_prompt"] if agent_key != DEFAULT_AGENT else (base_prompt or agent["system_prompt"])
+        return (
+            f"{base_prompt}\n\nRight now, act specifically as: {agent['system_prompt']}"
+        )
+    return (
+        agent["system_prompt"]
+        if agent_key != DEFAULT_AGENT
+        else (base_prompt or agent["system_prompt"])
+    )
 
 
 def list_agents() -> list[dict]:

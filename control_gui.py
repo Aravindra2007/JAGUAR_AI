@@ -24,6 +24,7 @@ from os_tools import JaguarOSController
 class JaguarSignals(QObject):
     status_update = pyqtSignal(str)
 
+
 class JaguarControlCenter(QMainWindow):
     def __init__(self, bridge=None):
         super().__init__()
@@ -50,7 +51,9 @@ class JaguarControlCenter(QMainWindow):
         layout.addWidget(header)
 
         stats_frame = QFrame()
-        stats_frame.setStyleSheet("background-color: #24283b; border-radius: 15px; padding: 10px;")
+        stats_frame.setStyleSheet(
+            "background-color: #24283b; border-radius: 15px; padding: 10px;"
+        )
         stats_layout = QHBoxLayout(stats_frame)
         self.cpu_label = QLabel("CPU: 0%")
         self.ram_label = QLabel("RAM: 0%")
@@ -62,7 +65,9 @@ class JaguarControlCenter(QMainWindow):
         layout.addWidget(QLabel("Manual OS Command:"))
         self.cmd_input = QLineEdit()
         self.cmd_input.setPlaceholderText("e.g. write_file D:/test.txt Hello")
-        self.cmd_input.setStyleSheet("background: #24283b; color: white; padding: 8px; border-radius: 5px;")
+        self.cmd_input.setStyleSheet(
+            "background: #24283b; color: white; padding: 8px; border-radius: 5px;"
+        )
         self.cmd_input.returnPressed.connect(self.execute_manual_cmd)
         layout.addWidget(self.cmd_input)
 
@@ -91,7 +96,9 @@ class JaguarControlCenter(QMainWindow):
 
         self.status_bar = QLabel("System Idle")
         self.status_bar.setAlignment(Qt.AlignmentFlag.AlignCenter)
-        self.status_bar.setStyleSheet("color: #565f89; font-style: italic; padding: 10px;")
+        self.status_bar.setStyleSheet(
+            "color: #565f89; font-style: italic; padding: 10px;"
+        )
         layout.addWidget(self.status_bar)
 
         stop_btn = QPushButton("🚨 STOP ALL AUTOMATION")
@@ -122,7 +129,7 @@ class JaguarControlCenter(QMainWindow):
             stats = self.os.get_system_stats()
             self.cpu_label.setText(f"CPU: {stats['cpu']}%")
             self.ram_label.setText(f"RAM: {stats['ram']}%")
-        except Exception:
+        except (KeyError, OSError, RuntimeError, TypeError, ValueError):
             self.cpu_label.setText("CPU: n/a")
             self.ram_label.setText("RAM: n/a")
 
@@ -153,7 +160,9 @@ class JaguarControlCenter(QMainWindow):
             if len(parts) < 2:
                 res = "Usage: write_file <path> [content]"
             else:
-                res = self.os.manage_file("write_file", parts[1], parts[2] if len(parts) > 2 else "")
+                res = self.os.manage_file(
+                    "write_file", parts[1], parts[2] if len(parts) > 2 else ""
+                )
         elif parts[0] == "create_folder":
             if len(parts) < 2:
                 res = "Usage: create_folder <path>"
@@ -190,8 +199,11 @@ class JaguarControlCenter(QMainWindow):
 
     def emergency_stop(self):
         self.timer.stop()
-        QMessageBox.critical(self, "EMERGENCY", "All automation processes have been terminated!")
+        QMessageBox.critical(
+            self, "EMERGENCY", "All automation processes have been terminated!"
+        )
         self.update_status_bar("SYSTEM HALTED 🛑")
+
 
 if __name__ == "__main__":
     app = QApplication(sys.argv)

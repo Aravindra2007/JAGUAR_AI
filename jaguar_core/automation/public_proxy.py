@@ -27,15 +27,16 @@ def _resolve_public_addresses(host: str, port: int):
             )
         except (UnicodeError, OSError) as error:
             raise ValueError("The website host could not be resolved.") from error
-        addresses = list({
-            ipaddress.ip_address(record[4][0].split("%", 1)[0])
-            for record in records
-        })
+        addresses = list(
+            {ipaddress.ip_address(record[4][0].split("%", 1)[0]) for record in records}
+        )
 
     if not addresses:
         raise ValueError("The website host has no usable address.")
     if any(not address.is_global for address in addresses):
-        raise ValueError("Private, local, link-local, and reserved addresses are blocked.")
+        raise ValueError(
+            "Private, local, link-local, and reserved addresses are blocked."
+        )
     return addresses
 
 
@@ -155,13 +156,9 @@ class _ProxyHandler(socketserver.StreamRequestHandler):
                         raise ValueError("Invalid request body length.") from error
                 if lowered == "transfer-encoding" and value.casefold() == "chunked":
                     chunked = True
-                upstream.sendall(
-                    f"{name}: {value}\r\n".encode("iso-8859-1")
-                )
+                upstream.sendall(f"{name}: {value}\r\n".encode("iso-8859-1"))
             if not has_host:
-                upstream.sendall(
-                    f"Host: {parsed.hostname}\r\n".encode("iso-8859-1")
-                )
+                upstream.sendall(f"Host: {parsed.hostname}\r\n".encode("iso-8859-1"))
             upstream.sendall(b"Connection: close\r\n\r\n")
 
             if chunked:
@@ -229,7 +226,11 @@ class _ProxyHandler(socketserver.StreamRequestHandler):
 
 def _parse_authority(authority: str, default_port: int):
     parsed = urlsplit("//" + authority)
-    if not parsed.hostname or parsed.username is not None or parsed.password is not None:
+    if (
+        not parsed.hostname
+        or parsed.username is not None
+        or parsed.password is not None
+    ):
         raise ValueError("Invalid website destination.")
     try:
         port = parsed.port or default_port

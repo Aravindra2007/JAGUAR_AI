@@ -13,6 +13,7 @@ class OSBridge:
     Since the GUI runs in its own main thread, the Bridge uses a Queue
     to send commands from the backend to the UI.
     """
+
     def __init__(self, gui_window=None):
         self.queue = Queue()
         self.os_controller = JaguarOSController()
@@ -37,9 +38,13 @@ class OSBridge:
         if "open notepad" in text:
             return self.os_controller.open_app("notepad")
         elif "open d drive" in text:
-            return self.os_controller.manage_file("create_folder", "D:/Jaguar_Auto") # Example
+            return self.os_controller.manage_file(
+                "create_folder", "D:/Jaguar_Auto"
+            )  # Example
         elif "write" in text and "notepad" in text:
-            return self.os_controller.manage_file("write_file", "D:/note.txt", "Voice written text")
+            return self.os_controller.manage_file(
+                "write_file", "D:/note.txt", "Voice written text"
+            )
         elif "lock" in text:
             return self.os_controller.system_control("lock")
 
@@ -54,6 +59,7 @@ class OSBridge:
             return self.queue.get()
         return None
 
+
 def start_gui_with_bridge():
     """Launcher to start the GUI and the Bridge together."""
     app = QApplication(sys.argv)
@@ -64,16 +70,18 @@ def start_gui_with_bridge():
 
     # Add a timer to the window to check the bridge queue
     timer = QTimer()
+
     def poll_bridge():
         cmd = bridge.check_queue()
         if cmd:
             window.update_status_bar(f"Voice Command: {cmd}")
 
     timer.timeout.connect(poll_bridge)
-    timer.start(500) # Poll every 0.5 seconds
+    timer.start(500)  # Poll every 0.5 seconds
 
     window.show()
     sys.exit(app.exec())
+
 
 if __name__ == "__main__":
     start_gui_with_bridge()

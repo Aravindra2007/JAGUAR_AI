@@ -4,7 +4,9 @@ from __future__ import annotations
 
 from typing import Any
 
+import db
 import task_state
+from jaguar_core.memory import MemoryStoreError
 from tool_executor import ToolExecutor, _validate_tool_input
 from tools import TOOLS
 
@@ -34,12 +36,17 @@ def validate_plan(
     if "response" in plan and not isinstance(plan["response"], str):
         raise PlanValidationError("The plan response must be text.")
 
-    permitted = allowed_tools if allowed_tools is not None else {
-        tool["name"] for tool in TOOLS
-    }
+    permitted = (
+        allowed_tools if allowed_tools is not None else {tool["name"] for tool in TOOLS}
+    )
     ids = set()
     for step in steps:
-        if not isinstance(step, dict) or set(step) != {"id", "tool", "input", "depends_on"}:
+        if not isinstance(step, dict) or set(step) != {
+            "id",
+            "tool",
+            "input",
+            "depends_on",
+        }:
             raise PlanValidationError(
                 "Each step must contain exactly id, tool, input, and depends_on."
             )
@@ -94,15 +101,17 @@ def validate_plan(
         "steps": [],
     }
     for step in steps:
-        normalized["steps"].append({
-            "id": step["id"],
-            "tool": step["tool"],
-            "input": dict(step["input"]),
-            "depends_on": list(step["depends_on"]),
-            "status": "pending",
-            "result": None,
-            "observation": None,
-        })
+        normalized["steps"].append(
+            {
+                "id": step["id"],
+                "tool": step["tool"],
+                "input": dict(step["input"]),
+                "depends_on": list(step["depends_on"]),
+                "status": "pending",
+                "result": None,
+                "observation": None,
+            }
+        )
     return normalized
 
 
@@ -148,7 +157,11 @@ def resume_plan(
     )
     confirmed = executor.execute_confirmed_result(token, decision)
     if step is None:
-        return {"kind": "result", "success": False, "text": "The pending plan step was lost."}
+        return {
+            "kind": "result",
+            "success": False,
+            "text": "The pending plan step was lost.",
+        }
 
     step["result"] = confirmed["text"]
     step["observation"] = confirmed.get("observation")
@@ -184,7 +197,10 @@ def _run_ready_steps(
             step
             for step in plan["steps"]
             if step["status"] == "pending"
-            and all(by_id[dependency]["status"] == "completed" for dependency in step["depends_on"])
+            and all(
+                by_id[dependency]["status"] == "completed"
+                for dependency in step["depends_on"]
+            )
         ]
         if not ready:
             break
@@ -193,7 +209,14 @@ def _run_ready_steps(
             step["status"] = "running"
             try:
                 outcome = executor.execute(step["tool"], step["input"])
-            except Exception as error:
+            except (
+                db.DBError,
+                MemoryStoreError,
+                OSError,
+                RuntimeError,
+                TypeError,
+                ValueError,
+            ) as error:
                 step["result"] = f"Tool execution failed: {error}"
                 step["observation"] = {
                     "status": "failed",

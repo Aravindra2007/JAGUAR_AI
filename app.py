@@ -3,12 +3,15 @@ import secrets
 
 try:
     from dotenv import load_dotenv
+
     load_dotenv()
 except ImportError:
     pass
 
+from firebase_admin.exceptions import FirebaseError
 from flask import Flask, jsonify, render_template, request
 from flask_login import current_user, login_required
+from google.api_core.exceptions import GoogleAPICallError
 from werkzeug.utils import secure_filename
 
 import db
@@ -17,7 +20,10 @@ import languages
 import state
 from auth import init_auth
 from listener import VoiceListener
+from llm_client import LLMError
 from overlay import start_overlay
+from plan_executor import PlanValidationError
+from planner import PlanError
 from router import CommandRouter
 from speaker import stop_speaking
 
@@ -31,8 +37,9 @@ try:
     )
     from jaguar_core.autonomous import get_job as get_autonomous_job
     from jaguar_core.autonomous import list_jobs as list_autonomous_jobs
+
     JAGUAR_AUTONOMOUS_AVAILABLE = True
-except Exception as _e:  # pragma: no cover
+except ImportError as _e:  # pragma: no cover
     JAGUAR_AUTONOMOUS_AVAILABLE = False
     print(f"[jaguar] autonomous core unavailable: {_e}")
 
@@ -45,9 +52,19 @@ if not secret_key:
 app.secret_key = secret_key
 
 ALLOWED_UPLOAD_EXTENSIONS = {
-    ".txt", ".md", ".csv", ".log", ".json",
-    ".pdf", ".docx",
-    ".png", ".jpg", ".jpeg", ".bmp", ".gif", ".webp",
+    ".txt",
+    ".md",
+    ".csv",
+    ".log",
+    ".json",
+    ".pdf",
+    ".docx",
+    ".png",
+    ".jpg",
+    ".jpeg",
+    ".bmp",
+    ".gif",
+    ".webp",
 }
 MAX_UPLOAD_MB = 20
 
@@ -59,9 +76,11 @@ app.config["MAX_CONTENT_LENGTH"] = MAX_UPLOAD_MB * 1024 * 1024
 try:
     db.init_db()
     print("Firebase ready.")
-except Exception as e:
-    print(f"WARNING: could not initialize Firebase ({e}). "
-          "Set FIREBASE_CREDENTIALS_PATH or FIREBASE_CREDENTIALS_JSON.")
+except (db.DBError, FirebaseError, GoogleAPICallError, OSError, ValueError) as e:
+    print(
+        f"WARNING: could not initialize Firebase ({e}). "
+        "Set FIREBASE_CREDENTIALS_PATH or FIREBASE_CREDENTIALS_JSON."
+    )
     if os.getenv("JAGUAR_ENV", "").lower() == "production":
         raise RuntimeError(
             f"Firebase initialization is required in production: {e}"
@@ -76,7 +95,7 @@ init_auth(app)
 router = CommandRouter()
 listener = VoiceListener()
 state.set_listener(listener)
-listener.start()   # starts the background thread (mic stays idle until /start is called)
+listener.start()  # starts the background thread (mic stays idle until /start is called)
 
 # Optional: mount the FastAPI mobile API inside the Flask app at
 # /mobile, so a single `python main.py` (or gunicorn wsgi:app)
@@ -87,13 +106,12 @@ if os.getenv("JAGUAR_MOUNT_MOBILE_API", "0") == "1":
 
         from api.mobile_api import app as _fastapi_app
         from api.router_bridge import attach_mobile_api
+
         attach_mobile_api(app, _fastapi_app)
         if not isinstance(app.wsgi_app, DispatcherMiddleware):
-            raise RuntimeError(
-                "Mobile API mount did not take effect: wsgi_app unchanged."
-            )
+            raise TypeError("Mobile API mount did not take effect: wsgi_app unchanged.")
         print("[jaguar] FastAPI mobile API mounted at /mobile")
-    except Exception as _mount_err:
+    except (ImportError, OSError, RuntimeError, TypeError, ValueError) as _mount_err:
         print(f"[jaguar] mobile API not mounted: {_mount_err}")
         if os.getenv("JAGUAR_ENV", "").lower() == "production":
             raise SystemExit(
@@ -107,6 +125,7 @@ if os.getenv("JAGUAR_MOUNT_MOBILE_API", "0") == "1":
 # ---------------------------------
 # Home Page (chat UI)
 # ---------------------------------
+
 
 @app.route("/")
 @login_required
@@ -123,6 +142,7 @@ def home():
 # Execute Command (typed, from GUI)
 # ---------------------------------
 
+
 @app.route("/command", methods=["POST"])
 @login_required
 def command():
@@ -132,9 +152,7 @@ def command():
     state.set_current_user(current_user.id, current_user.username)
 
     if text == "":
-        return jsonify({
-            "response": "Please enter a command."
-        })
+        return jsonify({"response": "Please enter a command."})
 
     state.set_status("Processing...")
 
@@ -151,16 +169,13 @@ def command():
     # like {"type": "needs_confirmation", "envelope": {...}}. The
     # frontend renders the envelope as Approve/Deny controls and posts
     # to /confirm with the token.
-    return jsonify({
-        "response": response
-    })
-
-
+    return jsonify({"response": response})
 
 
 # ---------------------------------
 # Current Status (polled by GUI)
 # ---------------------------------
+
 
 @app.route("/status")
 @login_required
@@ -168,12 +183,13 @@ def status():
 
     current_status, current_text = state.get_status()
 
-    return jsonify({
-        "status": current_status,
-        "text": current_text,
-        "speaking": state.is_speaking(),
-    })
-
+    return jsonify(
+        {
+            "status": current_status,
+            "text": current_text,
+            "speaking": state.is_speaking(),
+        }
+    )
 
 
 @app.route("/set-llm-config", methods=["POST"])
@@ -183,27 +199,24 @@ def set_llm_config():
 
     config = {"enabled": True}
 
-    workspace_dir = os.path.expanduser(
-        data.get("workspace_dir") or "~"
-    )
+    workspace_dir = os.path.expanduser(data.get("workspace_dir") or "~")
 
-    config.update({
-        "provider": data.get("provider"),
-        "model": data.get("model"),
-        "temperature": 0.7,
-        "system_prompt": "You are Jaguar AI",
-        "ollama_host": "http://localhost:11434",
-        "tools_enabled": bool(data.get("tools_enabled", False)),
-        "workspace_dir": os.path.abspath(workspace_dir),
-    })
+    config.update(
+        {
+            "provider": data.get("provider"),
+            "model": data.get("model"),
+            "temperature": 0.7,
+            "system_prompt": "You are Jaguar AI",
+            "ollama_host": "http://localhost:11434",
+            "tools_enabled": bool(data.get("tools_enabled", False)),
+            "workspace_dir": os.path.abspath(workspace_dir),
+        }
+    )
 
     if data.get("api_key"):
         config["api_key"] = data["api_key"]
 
-    state.set_llm_config(
-        user_id=str(current_user.id),
-        **config
-    )
+    state.set_llm_config(user_id=str(current_user.id), **config)
 
     return {"success": True}
 
@@ -212,18 +225,18 @@ def set_llm_config():
 # Chat History (typed + spoken)
 # ---------------------------------
 
+
 @app.route("/history")
 @login_required
 def get_history():
     try:
         rows = db.get_recent_chat(current_user.id, limit=100)
         history = [
-            {"user": r["user_message"], "assistant": r["assistant_reply"]}
-            for r in rows
+            {"user": r["user_message"], "assistant": r["assistant_reply"]} for r in rows
         ]
         history.extend(state.get_web_pending_confirmations(current_user.id))
         return jsonify(history)
-    except Exception as e:
+    except (db.DBError, OSError, ValueError, TypeError) as e:
         # Fall back to in-memory history when Firebase is unavailable.
         print(f"[history] Firebase read failed, using in-memory: {e}")
         history = state.get_history(user_id=str(current_user.id))
@@ -235,6 +248,7 @@ def get_history():
 # Clear History
 # ---------------------------------
 
+
 @app.route("/clear", methods=["POST"])
 @login_required
 def clear():
@@ -244,17 +258,16 @@ def clear():
     state.set_text("Conversation Cleared.")
     try:
         db.clear_chat_history(current_user.id)
-    except Exception as e:
+    except db.DBError as e:
         print(f"[clear] Firebase clear failed: {e}")
 
-    return jsonify({
-        "success": True
-    })
+    return jsonify({"success": True})
 
 
 # ---------------------------------
 # Mute / Unmute Speech
 # ---------------------------------
+
 
 @app.route("/mute", methods=["POST"])
 @login_required
@@ -275,6 +288,7 @@ def mute():
 # offer a dedicated "Stop speaking" control that cuts Jaguar off
 # mid-sentence without touching the listener at all.
 
+
 @app.route("/stop-speaking", methods=["POST"])
 @login_required
 def stop_speaking_route():
@@ -288,40 +302,35 @@ def launch_overlay_route():
     try:
         start_overlay()
         return jsonify({"success": True, "message": "Overlay launched successfully"})
-    except Exception as e:
+    except (OSError, RuntimeError, ValueError) as e:
         return jsonify({"success": False, "error": str(e)}), 500
-
 
 
 # ---------------------------------
 # File / Image Upload (Supabase)
 # ---------------------------------
 
+
 @app.route("/upload", methods=["POST"])
 @login_required
 def upload():
     if "file" not in request.files:
-        return jsonify({
-            "success": False,
-            "error": "No file included in the request."
-        }), 400
+        return jsonify(
+            {"success": False, "error": "No file included in the request."}
+        ), 400
 
     upload_file = request.files["file"]
 
     if not upload_file or upload_file.filename == "":
-        return jsonify({
-            "success": False,
-            "error": "No file selected."
-        }), 400
+        return jsonify({"success": False, "error": "No file selected."}), 400
 
     filename = secure_filename(upload_file.filename)
     ext = os.path.splitext(filename)[1].lower()
 
     if ext not in ALLOWED_UPLOAD_EXTENSIONS:
-        return jsonify({
-            "success": False,
-            "error": f"Unsupported file type: {ext}"
-        }), 400
+        return jsonify(
+            {"success": False, "error": f"Unsupported file type: {ext}"}
+        ), 400
 
     try:
         upload_file.stream.seek(0)
@@ -341,27 +350,32 @@ def upload():
             extracted_text=extracted_text,
         )
 
-        return jsonify({
-            "success": True,
-            "file_id": file_id,
-            "filename": filename,
-            "is_image": ext in file_reader.IMAGE_EXTENSIONS,
-            "preview": extracted_text[:600]
-        })
+        return jsonify(
+            {
+                "success": True,
+                "file_id": file_id,
+                "filename": filename,
+                "is_image": ext in file_reader.IMAGE_EXTENSIONS,
+                "preview": extracted_text[:600],
+            }
+        )
 
-    except Exception as e:
+    except (
+        db.DBError,
+        db.StorageError,
+        OSError,
+        ValueError,
+        TypeError,
+    ) as e:
         print(f"[upload] Upload failed: {e}")
 
-        return jsonify({
-            "success": False,
-            "error": "File upload failed."
-        }), 500
-
+        return jsonify({"success": False, "error": "File upload failed."}), 500
 
 
 # ---------------------------------
 # LLM Config (get/set fallback model)
 # ---------------------------------
+
 
 @app.route("/llm-config", methods=["GET", "POST"])
 @login_required
@@ -372,11 +386,19 @@ def llm_config():
         state.set_llm_config(
             user_id=str(current_user.id),
             **{
-                k: v for k, v in data.items()
-                if k in (
-                    "enabled", "provider", "api_key", "model",
-                    "temperature", "system_prompt", "ollama_host",
-                    "tools_enabled", "workspace_dir",
+                k: v
+                for k, v in data.items()
+                if k
+                in (
+                    "enabled",
+                    "provider",
+                    "api_key",
+                    "model",
+                    "temperature",
+                    "system_prompt",
+                    "ollama_host",
+                    "tools_enabled",
+                    "workspace_dir",
                 )
             },
         )
@@ -390,16 +412,19 @@ def llm_config():
 # Liveness probe (for Docker / Fly / Kubernetes)
 # ---------------------------------
 
+
 @app.route("/health")
 def health():
     """Cheap health check used by container orchestrators. Doesn't
     require login so external uptime checks work."""
-    return jsonify({
-        "status": "ok",
-        "service": "jaguar-ai",
-        "autonomous": JAGUAR_AUTONOMOUS_AVAILABLE,
-        "time": __import__("time").time(),
-    })
+    return jsonify(
+        {
+            "status": "ok",
+            "service": "jaguar-ai",
+            "autonomous": JAGUAR_AUTONOMOUS_AVAILABLE,
+            "time": __import__("time").time(),
+        }
+    )
 
 
 # ---------------------------------
@@ -408,6 +433,7 @@ def health():
 # Wires the new planner + executor + browser automation into the
 # existing Flask UI. The endpoint always returns a job_id; the
 # frontend polls /autonomous/<job_id> to follow progress.
+
 
 @app.route("/autonomous", methods=["POST"])
 @login_required
@@ -433,7 +459,16 @@ def autonomous_run():
             headless_browser=bool(data.get("headless_browser", False)),
             background=bool(data.get("background", True)),
         )
-    except Exception as e:
+    except (
+        LLMError,
+        PlanError,
+        PlanValidationError,
+        db.DBError,
+        OSError,
+        RuntimeError,
+        TypeError,
+        ValueError,
+    ) as e:
         return jsonify({"ok": False, "error": str(e)}), 500
 
     return jsonify({"ok": True, "job": job.to_dict()})
@@ -466,21 +501,24 @@ def autonomous_confirm(job_id: str):
 @app.route("/autonomous-jobs")
 @login_required
 def autonomous_list():
-    return jsonify({
-        "ok": True,
-        "jobs": [
-            j.to_dict()
-            for j in list_autonomous_jobs(
-                limit=50,
-                user_id=str(current_user.id),
-            )
-        ],
-    })
+    return jsonify(
+        {
+            "ok": True,
+            "jobs": [
+                j.to_dict()
+                for j in list_autonomous_jobs(
+                    limit=50,
+                    user_id=str(current_user.id),
+                )
+            ],
+        }
+    )
 
 
 # ---------------------------------
 # Personality preferences
 # ---------------------------------
+
 
 @app.route("/personality", methods=["GET", "POST"])
 @login_required
@@ -506,17 +544,20 @@ def personality_route():
         state.set_llm_config(user_id=user_id, system_prompt=new_system)
         return jsonify({"ok": True, "preferences": prefs})
 
-    return jsonify({
-        "ok": True,
-        "preferences": jaguar_memory.get_preferences(user_id=str(current_user.id)),
-        "tones": jaguar_personality.available_tones(),
-        "styles": jaguar_personality.available_styles(),
-    })
+    return jsonify(
+        {
+            "ok": True,
+            "preferences": jaguar_memory.get_preferences(user_id=str(current_user.id)),
+            "tones": jaguar_personality.available_tones(),
+            "styles": jaguar_personality.available_styles(),
+        }
+    )
 
 
 # ---------------------------------
 # Long-term memory recall
 # ---------------------------------
+
 
 @app.route("/memory/recall", methods=["POST"])
 @login_required
@@ -533,11 +574,13 @@ def memory_recall():
         kind=data.get("kind"),
         user_id=str(current_user.id),
     )
-    return jsonify({
-        "ok": True,
-        "query": query,
-        "entries": [e.to_dict() for e in entries],
-    })
+    return jsonify(
+        {
+            "ok": True,
+            "query": query,
+            "entries": [e.to_dict() for e in entries],
+        }
+    )
 
 
 @app.route("/memory/results")
@@ -546,14 +589,16 @@ def memory_results():
     if not JAGUAR_AUTONOMOUS_AVAILABLE:
         return jsonify({"ok": False, "error": "Memory core unavailable."}), 503
     kind = request.args.get("kind")
-    return jsonify({
-        "ok": True,
-        "results": jaguar_memory.list_results(
-            kind=kind,
-            limit=100,
-            user_id=str(current_user.id),
-        ),
-    })
+    return jsonify(
+        {
+            "ok": True,
+            "results": jaguar_memory.list_results(
+                kind=kind,
+                limit=100,
+                user_id=str(current_user.id),
+            ),
+        }
+    )
 
 
 @app.route("/memory", methods=["GET"])
@@ -614,6 +659,7 @@ def memory_item(memory_id: str):
 # Start Listening
 # ---------------------------------
 
+
 @app.route("/start", methods=["POST"])
 @login_required
 def start():
@@ -633,16 +679,20 @@ def language():
         if lang in languages.list_languages():
             state.set_language(lang)
 
-    return jsonify({
-        "language": state.get_language(),
-        "available": languages.list_languages(),
-    })
+    return jsonify(
+        {
+            "language": state.get_language(),
+            "available": languages.list_languages(),
+        }
+    )
+
 
 # ---------------------------------
 # Stop Listening
 # ---------------------------------
 # Also interrupts anything currently being spoken - see listener.py's
 # stop_listening(), which calls speaker.stop_speaking() first.
+
 
 @app.route("/stop", methods=["POST"])
 @login_required
@@ -656,6 +706,7 @@ def stop():
 # ---------------------------------
 # Confirm a pending tool action
 # ---------------------------------
+
 
 @app.route("/confirm", methods=["POST"])
 @login_required
@@ -676,12 +727,12 @@ def confirm():
     state.remove_web_pending_confirmation(token, current_user.id)
     if isinstance(response, dict) and response.get("type") == "needs_confirmation":
         state.add_web_pending_confirmation(current_user.id, "[tool action]", response)
-        prompt = (response.get("envelope") or {}).get("prompt", "Awaiting confirmation.")
+        prompt = (response.get("envelope") or {}).get(
+            "prompt", "Awaiting confirmation."
+        )
         state.set_text(f"[Awaiting confirmation] {prompt}")
     else:
-        state.add_history(
-            "[tool action]", response, user_id=str(current_user.id)
-        )
+        state.add_history("[tool action]", response, user_id=str(current_user.id))
         state.set_text(response)
 
     return jsonify({"response": response})
@@ -692,8 +743,4 @@ def confirm():
 # ---------------------------------
 
 if __name__ == "__main__":
-    app.run(
-        host="127.0.0.1",
-        port=5000,
-        debug=False
-    )
+    app.run(host="127.0.0.1", port=5000, debug=False)

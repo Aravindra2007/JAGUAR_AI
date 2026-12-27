@@ -10,10 +10,18 @@ from tools import invoke_tool, run_confirmed
 class DesktopToolTests(unittest.TestCase):
     def test_desktop_actions_request_confirmation(self):
         cases = (
-            ("desktop_click", {"target_text": "Search"}, "Click the visible screen text"),
+            (
+                "desktop_click",
+                {"target_text": "Search"},
+                "Click the visible screen text",
+            ),
             ("desktop_type", {"text": "Hello Jaguar"}, "Type this text"),
             ("desktop_press", {"key": "enter"}, "Press the enter key"),
-            ("desktop_hotkey", {"keys": ["ctrl", "f"]}, "Press the ctrl+f keyboard shortcut"),
+            (
+                "desktop_hotkey",
+                {"keys": ["ctrl", "f"]},
+                "Press the ctrl+f keyboard shortcut",
+            ),
         )
 
         for tool_name, tool_input, prompt_fragment in cases:
@@ -40,10 +48,13 @@ class DesktopToolTests(unittest.TestCase):
             image_to_data=Mock(return_value=detected),
         )
 
-        with patch.dict(sys.modules, {
-            "pyautogui": pyautogui,
-            "pytesseract": pytesseract,
-        }):
+        with patch.dict(
+            sys.modules,
+            {
+                "pyautogui": pyautogui,
+                "pytesseract": pytesseract,
+            },
+        ):
             result = run_confirmed(
                 "desktop_click",
                 {"target_text": "Search button"},
@@ -71,10 +82,13 @@ class DesktopToolTests(unittest.TestCase):
             image_to_data=Mock(return_value=detected),
         )
 
-        with patch.dict(sys.modules, {
-            "pyautogui": pyautogui,
-            "pytesseract": pytesseract,
-        }):
+        with patch.dict(
+            sys.modules,
+            {
+                "pyautogui": pyautogui,
+                "pytesseract": pytesseract,
+            },
+        ):
             result = run_confirmed(
                 "desktop_click",
                 {"target_text": "Search"},
@@ -88,7 +102,12 @@ class DesktopToolTests(unittest.TestCase):
     def test_desktop_actions_handle_errors_with_mocked_pyautogui(self):
         cases = (
             ("close_app", {}, "hotkey", OSError("OS error")),
-            ("desktop_click", {"x": 10, "y": 10}, "click", RuntimeError("runtime error")),
+            (
+                "desktop_click",
+                {"x": 10, "y": 10},
+                "click",
+                RuntimeError("runtime error"),
+            ),
             ("desktop_type", {"text": "Hello"}, "write", ValueError("value error")),
             ("desktop_press", {"key": "enter"}, "press", TypeError("type error")),
             (
@@ -104,8 +123,9 @@ class DesktopToolTests(unittest.TestCase):
                 pyautogui = Mock()
                 pyautogui.size.return_value = (800, 600)
                 getattr(pyautogui, action).side_effect = error
-                with patch.dict(sys.modules, {"pyautogui": pyautogui}), patch(
-                    "tools.time.sleep"
+                with (
+                    patch.dict(sys.modules, {"pyautogui": pyautogui}),
+                    patch("tools.time.sleep"),
                 ):
                     result = run_confirmed(tool_name, tool_input, "")
 
@@ -123,21 +143,30 @@ class DesktopToolTests(unittest.TestCase):
             "prompt": "Type this text?",
         }
 
-        with patch(
-            "router.state.get_llm_config",
-            return_value={"tools_enabled": True, "workspace_dir": ""},
-        ), patch("router.ToolExecutor", return_value=executor):
+        with (
+            patch(
+                "router.state.get_llm_config",
+                return_value={"tools_enabled": True, "workspace_dir": ""},
+            ),
+            patch("router.ToolExecutor", return_value=executor),
+        ):
             typed = router.process("type Hello Jaguar")
             clicked = router.process("click the X button")
 
-        self.assertEqual(executor.execute.call_args_list[0].args, (
-            "desktop_type",
-            {"text": "Hello Jaguar"},
-        ))
-        self.assertEqual(executor.execute.call_args_list[1].args, (
-            "desktop_click",
-            {"target_text": "X"},
-        ))
+        self.assertEqual(
+            executor.execute.call_args_list[0].args,
+            (
+                "desktop_type",
+                {"text": "Hello Jaguar"},
+            ),
+        )
+        self.assertEqual(
+            executor.execute.call_args_list[1].args,
+            (
+                "desktop_click",
+                {"target_text": "X"},
+            ),
+        )
         self.assertEqual(typed["type"], "needs_confirmation")
         self.assertEqual(clicked["type"], "needs_confirmation")
 

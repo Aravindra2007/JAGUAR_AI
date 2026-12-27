@@ -1,17 +1,31 @@
-
 import os
 import subprocess
 import webbrowser
 
 try:
     import pyautogui
+    from pyautogui import PyAutoGUIException as _PyAutoGUIException
+
     GUI_AVAILABLE = True
-except:
+except ImportError:
+    _PyAutoGUIException = None
     GUI_AVAILABLE = False
+
+_DESKTOP_ACTION_ERRORS = (
+    ImportError,
+    OSError,
+    RuntimeError,
+    TypeError,
+    ValueError,
+)
+if isinstance(_PyAutoGUIException, type) and issubclass(_PyAutoGUIException, Exception):
+    _DESKTOP_ACTION_ERRORS += (_PyAutoGUIException,)
+
 try:
     import pywhatkit
+
     PYWHATKIT_AVAILABLE = True
-except Exception:
+except ImportError:
     PYWHATKIT_AVAILABLE = False
 import re
 import time
@@ -20,7 +34,6 @@ from urllib.parse import quote
 
 
 class Commands:
-
     # ----------------------
     # Browser
     # ----------------------
@@ -51,25 +64,17 @@ class Commands:
         if not query:
             return "What should I search on Google?"
 
-        webbrowser.open(
-            f"https://www.google.com/search?q={quote(query)}"
-        )
+        webbrowser.open(f"https://www.google.com/search?q={quote(query)}")
 
         return f"Searching Google for {query}"
 
     def search_youtube(self, text):
-        query = (
-            text.replace("search youtube", "", 1)
-                .replace("for", "", 1)
-                .strip()
-        )
+        query = text.replace("search youtube", "", 1).replace("for", "", 1).strip()
 
         if not query:
             return "What should I search on YouTube?"
 
-        webbrowser.open(
-            f"https://www.youtube.com/results?search_query={quote(query)}"
-        )
+        webbrowser.open(f"https://www.youtube.com/results?search_query={quote(query)}")
 
         return f"Searching YouTube for {query}"
 
@@ -77,11 +82,7 @@ class Commands:
     # Play Media
     # ----------------------
     def play_youtube(self, text):
-        query = (
-            text.replace("play", "", 1)
-                .replace("on youtube", "")
-                .strip()
-        )
+        query = text.replace("play", "", 1).replace("on youtube", "").strip()
 
         if not query:
             return "What should I play?"
@@ -94,38 +95,27 @@ class Commands:
 
     ## Spotify
     def open_spotify(self, text):
-            query = (
-                text.replace("search spotify", "", 1)
-                    .replace("for", "", 1)
-                    .strip()
-            )
-    
-            if not query:
-                return "What should I search on spotify?"
-    
-            webbrowser.open(
-                f"https://open.spotify.com/search/={quote(query)}"
-            )
-    
-            return f"Searching Spotify for {query}"
+        query = text.replace("search spotify", "", 1).replace("for", "", 1).strip()
+
+        if not query:
+            return "What should I search on spotify?"
+
+        webbrowser.open(f"https://open.spotify.com/search/={quote(query)}")
+
+        return f"Searching Spotify for {query}"
 
     def play_spotify(self, text):
-            query = (
-                text.replace("play", "", 1)
-                    .replace("on spotify", "")
-                    .strip()
-            )
-    
-            if not query:
-                return "What should I play?"
+        query = text.replace("play", "", 1).replace("on spotify", "").strip()
 
-            if not PYWHATKIT_AVAILABLE:
-                return "YouTube playback is unavailable (pywhatkit not installed)."
+        if not query:
+            return "What should I play?"
 
-            pywhatkit.playonyt(query)
-            return f"Playing {query} on Spotify."
+        if not PYWHATKIT_AVAILABLE:
+            return "YouTube playback is unavailable (pywhatkit not installed)."
 
-    
+        pywhatkit.playonyt(query)
+        return f"Playing {query} on Spotify."
+
     def book_movie(self, text):
         query = text.replace("movie", "").replace("ticket", "").strip()
 
@@ -149,15 +139,17 @@ class Commands:
         else:
             return "Say: bus from <city> to <city>"
 
-        url = f"https://www.redbus.in/bus-tickets/{quote(source)}-to-{quote(destination)}"
+        url = (
+            f"https://www.redbus.in/bus-tickets/{quote(source)}-to-{quote(destination)}"
+        )
         webbrowser.open(url)
 
         return f"Searching buses from {source} to {destination}"
 
-
     def book_ttd(self, text):
         webbrowser.open("https://tirupatibalaji.ap.gov.in/")
         return "Opening TTD booking portal."
+
     # ----------------------
     # IRCTC (Entry Point)
     # ----------------------
@@ -184,16 +176,13 @@ class Commands:
         # url = f"https://www.google.com/search?q={quote(query)}"
         url = f"https://www.makemytrip.com/railways/{quote(source)}-{quote(destination)}-train-tickets.html"
         # url = f"https://www.makemytrip.com/railways/listing?isSeo=true&classCode=&date={quote(date)}&destCity={quote(destination)}&srcCity={quote(source)}&trainNumber="
-        
 
         webbrowser.open(url)
 
         return f"Searching trains from {source} to {destination} on {date}"
 
-    
-
     # Gmail
-    def open_gmail(self,text):
+    def open_gmail(self, text):
         webbrowser.open("https://www.gmail.com")
         return "Opeining Gmail"
 
@@ -224,16 +213,19 @@ class Commands:
 
         try:
             import pyautogui
+
             # Assuming Notepad or current window is open
             pyautogui.write(content, interval=0.1)
             return f"Typed: {content}"
-        except Exception as e:
+        except _DESKTOP_ACTION_ERRORS as e:
             return f"Could not type text: {e}"
 
     def create_folder(self, text):
         """Creates a folder in the D drive."""
         # Extract folder name
-        folder_name = text.replace("create a folder", "").replace("in d drive", "").strip()
+        folder_name = (
+            text.replace("create a folder", "").replace("in d drive", "").strip()
+        )
         if not folder_name:
             folder_name = "Jaguar_Folder"
 
@@ -241,7 +233,7 @@ class Commands:
         try:
             os.makedirs(path, exist_ok=True)
             return f"Folder created successfully at {path}"
-        except Exception as e:
+        except (OSError, TypeError, ValueError) as e:
             return f"Could not create folder in D drive: {e}"
 
     def open_calculator(self, text):
@@ -260,7 +252,7 @@ class Commands:
         try:
             subprocess.Popen("code")
             return "Opening VS Code."
-        except Exception:
+        except (OSError, ValueError, subprocess.SubprocessError):
             return "VS Code not found in PATH."
 
     # ----------------------

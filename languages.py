@@ -9,12 +9,11 @@ reply language).
                  pyttsx3 engine instead of an online gTTS call.
 """
 
-
 LANGUAGES: dict[str, dict] = {
     "English": {"sr_code": "en-US", "gtts_code": None},
-    "Hindi":   {"sr_code": "hi-IN", "gtts_code": "hi"},
-    "Telugu":  {"sr_code": "te-IN", "gtts_code": "te"},
-    "Tamil":   {"sr_code": "ta-IN", "gtts_code": "ta"},
+    "Hindi": {"sr_code": "hi-IN", "gtts_code": "hi"},
+    "Telugu": {"sr_code": "te-IN", "gtts_code": "te"},
+    "Tamil": {"sr_code": "ta-IN", "gtts_code": "ta"},
     "Kannada": {"sr_code": "kn-IN", "gtts_code": "kn"},
 }
 

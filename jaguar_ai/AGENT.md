@@ -62,6 +62,7 @@ Or in Python:
 ```python
 from api.mobile_api import app  # FastAPI app
 from fastapi.testclient import TestClient
+
 client = TestClient(app)
 r = client.post("/task", json={"goal": "Apply to 10 internships", "background": False})
 print(r.json())

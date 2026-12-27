@@ -9,6 +9,7 @@ Thread-safety notes:
     threads cannot call init() concurrently.
 """
 
+import logging
 import os
 import tempfile
 import threading
@@ -17,6 +18,8 @@ import pyttsx3
 
 import state
 from languages import get_gtts_code
+
+logger = logging.getLogger(__name__)
 
 _engine_lock = threading.Lock()
 _engine = None
@@ -42,6 +45,7 @@ def _ensure_mixer():
     with _mixer_lock:
         if not _mixer_ready:
             import pygame
+
             pygame.mixer.init()
             _mixer_ready = True
 
@@ -56,15 +60,16 @@ def stop_speaking():
         try:
             engine = _get_engine()
             engine.stop()
-        except Exception:
-            pass
+        except (RuntimeError, OSError, AttributeError):
+            logger.exception("Failed to stop pyttsx3 engine")
 
         try:
             if _mixer_ready:
                 import pygame
+
                 pygame.mixer.music.stop()
-        except Exception:
-            pass
+        except (ImportError, RuntimeError, OSError, AttributeError):
+            logger.exception("Failed to stop pygame audio")
 
     state.set_speaking(False)
 
@@ -120,13 +125,26 @@ def speak(text, language="English"):
         else:
             _speak_pyttsx3(text)
 
-    except Exception as e:
-        print(f"Speaker error ({language}): {e}")
+    except (
+        RuntimeError,
+        OSError,
+        ValueError,
+        TypeError,
+        ImportError,
+    ):
+        logger.exception("Speaker error (%s)", language)
+
         if gtts_code and not _stop_event.is_set():
             try:
                 _speak_pyttsx3(text)  # last-resort fallback
-            except Exception as e2:
-                print(f"Speaker fallback error: {e2}")
+            except (
+                RuntimeError,
+                OSError,
+                ValueError,
+                TypeError,
+                ImportError,
+            ):
+                logger.exception("Speaker fallback failed")
     finally:
         state.set_speaking(False)
 

@@ -48,7 +48,7 @@ class AutonomousJob:
     id: str
     goal: str
     user_id: str = ""
-    status: str = "pending"          # pending | running | done | error
+    status: str = "pending"  # pending | running | done | error
     started_at: float = 0.0
     finished_at: float = 0.0
     plan: Plan | None = None
@@ -67,7 +67,8 @@ class AutonomousJob:
             "started_at": self.started_at,
             "finished_at": self.finished_at,
             "elapsed": round(max(self.finished_at, time.time()) - self.started_at, 3)
-                        if self.started_at else 0,
+            if self.started_at
+            else 0,
             "progress": round(self.progress, 3),
             "summary": self.summary,
             "plan": self.plan.to_dict() if self.plan else None,
@@ -115,6 +116,7 @@ def prune_old_jobs(keep_last: int = 50):
 # ---------------------------------------------------------------
 # Public entry point
 # ---------------------------------------------------------------
+
 
 def run_autonomous_goal(
     goal: str,
@@ -287,15 +289,18 @@ def _execute_job(job, start_index, authorization_token=""):
             status=job.status,
             user_id=job.user_id,
         )
-    except Exception as error:
+    except (
+        KeyError,
+        OSError,
+        RuntimeError,
+        TypeError,
+        ValueError,
+    ) as error:
         job.status = "error"
         job.error = str(error)
         job.finished_at = time.time()
     finally:
-        try:
-            executor.close()
-        except Exception:
-            pass
+        executor.close()
 
 
 def confirm_autonomous_action(job_id, token, decision, user_id):
@@ -324,18 +329,23 @@ def confirm_autonomous_action(job_id, token, decision, user_id):
         job.pending_confirmation = None
 
     approved = (decision or "").strip().casefold() in {
-        "yes", "y", "true", "approve",
+        "yes",
+        "y",
+        "true",
+        "approve",
     }
     if not approved:
         report = job.report
         step = job.plan.steps[pending["step_index"]]
-        report.steps.append(StepReport(
-            step.id,
-            step.action,
-            step.description,
-            False,
-            "Cancelled by user.",
-        ))
+        report.steps.append(
+            StepReport(
+                step.id,
+                step.action,
+                step.description,
+                False,
+                "Cancelled by user.",
+            )
+        )
         report.ok = False
         report.finished_at = time.time()
         report.summary = _summarize(report)

@@ -31,7 +31,10 @@ class RiskClassificationTests(unittest.TestCase):
             ("open_website", {"url_or_alias": "google"}),
             ("create_folder", {"path": "Project"}),
             ("write_file", {"path": "Project/readme.txt", "content": "hello"}),
-            ("set_reminder", {"message": "Call home", "fire_at_iso": "2030-01-01T10:00:00"}),
+            (
+                "set_reminder",
+                {"message": "Call home", "fire_at_iso": "2030-01-01T10:00:00"},
+            ),
         ):
             with self.subTest(action=action):
                 self.assertEqual(classify_action("tool", action, inputs), RiskLevel.LOW)
@@ -42,9 +45,7 @@ class RiskClassificationTests(unittest.TestCase):
             classify_action("tool", "write_file", {"path": ".env"}),
             RiskLevel.MEDIUM,
         )
-        self.assertTrue(
-            requires_confirmation("tool", "write_file", {"path": ".env"})
-        )
+        self.assertTrue(requires_confirmation("tool", "write_file", {"path": ".env"}))
         self.assertEqual(
             classify_action("plan", "apply_jobs", {}),
             RiskLevel.HIGH,
@@ -54,7 +55,9 @@ class RiskClassificationTests(unittest.TestCase):
             {"JAGUAR_TRUSTED_ACTIONS": "plan:apply_jobs,tool:write_file"},
         ):
             self.assertTrue(requires_confirmation("plan", "apply_jobs", {}))
-            self.assertFalse(requires_confirmation("tool", "write_file", {"path": ".env"}))
+            self.assertFalse(
+                requires_confirmation("tool", "write_file", {"path": ".env"})
+            )
 
     def test_credential_and_startup_files_require_confirmation(self):
         for path in (
@@ -120,9 +123,7 @@ class AutonomousAuthorizationTests(unittest.TestCase):
                 "jaguar_core.executor.SystemAutomation",
                 return_value=self.system,
             ),
-            patch(
-                "jaguar_core.executor.BrowserAutomation"
-            ),
+            patch("jaguar_core.executor.BrowserAutomation"),
         ]
         for patcher in self.patchers:
             patcher.start()

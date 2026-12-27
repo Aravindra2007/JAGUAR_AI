@@ -53,13 +53,15 @@ class _FirestoreClient:
 class OtpSecurityTests(unittest.TestCase):
     def setUp(self):
         self.now = datetime(2030, 1, 1, tzinfo=UTC)
-        self.document = _Document({
-            "verified": False,
-            "otp_code": "123456",
-            "otp_expires_at": self.now + timedelta(minutes=10),
-            "otp_attempts": 0,
-            "otp_sent_at": [self.now - timedelta(minutes=2)],
-        })
+        self.document = _Document(
+            {
+                "verified": False,
+                "otp_code": "123456",
+                "otp_expires_at": self.now + timedelta(minutes=10),
+                "otp_attempts": 0,
+                "otp_sent_at": [self.now - timedelta(minutes=2)],
+            }
+        )
         self.patches = (
             patch("db._user_ref", return_value=self.document),
             patch("db._client", return_value=_FirestoreClient()),
@@ -124,20 +126,25 @@ class OtpSecurityTests(unittest.TestCase):
             patch("auth.db.save_otp") as save_otp,
             patch("auth.email_utils.send_otp_email", return_value=True) as send_email,
         ):
-            client.post("/register", data={
-                "username": "jane",
-                "full_name": "Jane Smith",
-                "email": "jane@example.com",
-                "password": "secure-password",
-                "confirm_password": "secure-password",
-            })
+            client.post(
+                "/register",
+                data={
+                    "username": "jane",
+                    "full_name": "Jane Smith",
+                    "email": "jane@example.com",
+                    "password": "secure-password",
+                    "confirm_password": "secure-password",
+                },
+            )
 
         randbelow.assert_called_once_with(900_000)
         save_otp.assert_called_once_with("user-1", "100000")
         self.assertEqual(send_email.call_args.args[1], "100000")
 
     def test_resend_endpoint_surfaces_account_rate_limit(self):
-        app = Flask(__name__, template_folder=Path(__file__).resolve().parents[1] / "templates")
+        app = Flask(
+            __name__, template_folder=Path(__file__).resolve().parents[1] / "templates"
+        )
         app.secret_key = "test-secret"
         init_auth(app)
         client = app.test_client()

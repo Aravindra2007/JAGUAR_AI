@@ -6,6 +6,7 @@ import os
 from datetime import UTC, datetime
 from typing import Any
 
+import db
 from tools import APP_ALIASES, WEBSITE_ALLOWLIST, _resolve_under_workspace
 
 
@@ -53,19 +54,26 @@ class ObservationEngine:
                 with open(path, "r", encoding="utf-8", errors="replace") as file:
                     actual_content = file.read()
                 if actual_content != tool_input["content"]:
-                    return self._failed(f"File contents do not match: {path}", "recoverable")
+                    return self._failed(
+                        f"File contents do not match: {path}", "recoverable"
+                    )
                 return self._verified(f"File and contents verified: {path}")
 
             if tool_name == "read_file":
                 if not isinstance(execution_result.get("text"), str):
-                    return self._failed("Read tool did not return file content.", "recoverable")
+                    return self._failed(
+                        "Read tool did not return file content.", "recoverable"
+                    )
                 return self._verified("File content was returned.")
 
             if tool_name == "list_directory":
-                if str(execution_result.get("text", "")).startswith("Directory listing of "):
+                if str(execution_result.get("text", "")).startswith(
+                    "Directory listing of "
+                ):
                     return self._verified("Directory listing was returned.")
                 return self._failed(
-                    execution_result.get("text") or "Directory listing was not returned.",
+                    execution_result.get("text")
+                    or "Directory listing was not returned.",
                     "recoverable",
                 )
 
@@ -93,7 +101,9 @@ class ObservationEngine:
             if tool_name == "open_application":
                 pid = (execution_result.get("data") or {}).get("pid")
                 if pid is None:
-                    return self._unverified("Launch was requested; no process identifier was returned.")
+                    return self._unverified(
+                        "Launch was requested; no process identifier was returned."
+                    )
                 try:
                     import psutil
                 except ImportError:
@@ -101,16 +111,28 @@ class ObservationEngine:
                 try:
                     process = psutil.Process(pid)
                     if process.is_running():
-                        expected = APP_ALIASES[tool_input["name"].strip().lower()].casefold()
+                        expected = APP_ALIASES[
+                            tool_input["name"].strip().lower()
+                        ].casefold()
                         actual = process.name().casefold()
                         if expected in actual or actual in expected:
-                            return self._verified(f"Application process is running: {actual}")
+                            return self._verified(
+                                f"Application process is running: {actual}"
+                            )
                 except (KeyError, OSError, psutil.Error):
-                    return self._failed("The requested application process was not found.", "recoverable")
-                return self._failed("The requested application process was not found.", "recoverable")
+                    return self._failed(
+                        "The requested application process was not found.",
+                        "recoverable",
+                    )
+                return self._failed(
+                    "The requested application process was not found.", "recoverable"
+                )
 
             if tool_name == "open_website":
-                if tool_input.get("url_or_alias", "").strip().lower() in WEBSITE_ALLOWLIST:
+                if (
+                    tool_input.get("url_or_alias", "").strip().lower()
+                    in WEBSITE_ALLOWLIST
+                ):
                     return self._unverified(
                         "Browser launch was requested; page load cannot be independently verified."
                     )
@@ -144,10 +166,8 @@ class ObservationEngine:
             return self._failed(f"Invalid reminder timestamp: {error}", "unrecoverable")
         entry_id = (execution_result.get("data") or {}).get("id")
         try:
-            import db
-
             reminder = db.get_reminder(self.user_id, entry_id) if entry_id else None
-        except Exception as error:
+        except db.DBError as error:
             return self._failed(
                 f"Could not verify saved reminder in Firestore: {error}",
                 "recoverable",
@@ -164,15 +184,23 @@ class ObservationEngine:
     @staticmethod
     def classify_failure(message: str) -> str:
         normalized = message.casefold()
-        if any(value in normalized for value in ("permission", "access is denied", "not allowed")):
+        if any(
+            value in normalized
+            for value in ("permission", "access is denied", "not allowed")
+        ):
             return "unrecoverable"
         if any(value in normalized for value in ("cancelled", "denied", "expired")):
             return "needs_user_input"
-        if any(value in normalized for value in ("invalid", "must be", "missing required")):
+        if any(
+            value in normalized for value in ("invalid", "must be", "missing required")
+        ):
             return "needs_user_input"
         if any(value in normalized for value in ("timed out", "timeout", "network")):
             return "recoverable"
-        if any(value in normalized for value in ("not found", "does not exist", "already exists")):
+        if any(
+            value in normalized
+            for value in ("not found", "does not exist", "already exists")
+        ):
             return "recoverable"
         return "unrecoverable"
 

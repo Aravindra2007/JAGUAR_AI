@@ -1,4 +1,3 @@
-
 import logging
 import threading
 import time
@@ -12,8 +11,7 @@ from app import app
 # -----------------------------
 
 logging.basicConfig(
-    level=logging.INFO,
-    format="[%(asctime)s] [%(levelname)s] %(message)s"
+    level=logging.INFO, format="[%(asctime)s] [%(levelname)s] %(message)s"
 )
 
 logger = logging.getLogger("Jaguar")
@@ -22,6 +20,7 @@ logger = logging.getLogger("Jaguar")
 # -----------------------------
 # OPEN BROWSER
 # -----------------------------
+
 
 def open_browser():
     time.sleep(2)
@@ -37,16 +36,13 @@ def open_browser():
 # RUN FLASK
 # -----------------------------
 
+
 def run_flask():
     try:
         logger.info("Starting Jaguar Flask server...")
 
         app.run(
-            host="127.0.0.1",
-            port=5000,
-            debug=False,
-            use_reloader=False,
-            threaded=True
+            host="127.0.0.1", port=5000, debug=False, use_reloader=False, threaded=True
         )
 
     except Exception:
@@ -58,7 +54,6 @@ def run_flask():
 # -----------------------------
 
 if __name__ == "__main__":
-
     logger.info("Jaguar AI is initializing...")
 
     try:
@@ -68,17 +63,13 @@ if __name__ == "__main__":
 
         # Start Flask server
         flask_thread = threading.Thread(
-            target=run_flask,
-            name="Jaguar-Flask",
-            daemon=True
+            target=run_flask, name="Jaguar-Flask", daemon=True
         )
         flask_thread.start()
 
         # Open browser
         browser_thread = threading.Thread(
-            target=open_browser,
-            name="Jaguar-Browser",
-            daemon=True
+            target=open_browser, name="Jaguar-Browser", daemon=True
         )
         browser_thread.start()
 

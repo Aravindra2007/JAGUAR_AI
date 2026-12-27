@@ -1,5 +1,3 @@
-
-
 """
 Minimal, provider-agnostic LLM client.
 
@@ -27,6 +25,7 @@ from typing import Any
 
 try:
     from dotenv import load_dotenv
+
     load_dotenv()
 except ImportError:
     pass  # .env loading is optional; externally supplied env vars still work.
@@ -40,6 +39,7 @@ class LLMError(Exception):
 # OPENAI
 # ============================================================
 
+
 def ask_openai(
     messages: list[dict[str, str]],
     api_key: str,
@@ -47,7 +47,10 @@ def ask_openai(
     temperature: float = 0.7,
     stream: bool = True,
 ):
-    from openai import OpenAI
+    try:
+        from openai import OpenAI, OpenAIError
+    except ImportError as error:
+        raise LLMError("The OpenAI provider is not installed.") from error
 
     if not api_key:
         raise LLMError("No OpenAI API key was provided.")
@@ -81,18 +84,19 @@ def ask_openai(
 
         return response.choices[0].message.content
 
-    except Exception as e:
-        raise LLMError(str(e))
+    except (OpenAIError, OSError, RuntimeError, TypeError, ValueError) as e:
+        raise LLMError(str(e)) from e
 
 
 # ============================================================
 # GOOGLE AI STUDIO / GEMINI
 # ============================================================
 
+
 def ask_gemini(
     messages: list[dict[str, str]],
     api_key: str,
-    model: str = "gemini-3.5-flash-lite",   # current Gemini default
+    model: str = "gemini-3.5-flash-lite",  # current Gemini default
     temperature: float = 0.7,
     stream: bool = True,
 ):
@@ -104,7 +108,14 @@ def ask_gemini(
 
     try:
         from google import genai
+    except ImportError as error:
+        raise LLMError("The Google Gemini provider is not installed.") from error
+    try:
+        from google.genai.errors import APIError as GeminiAPIError
+    except ImportError:
+        GeminiAPIError = RuntimeError
 
+    try:
         client = genai.Client(api_key=api_key)
 
         # Convert OpenAI-style messages → single prompt string
@@ -122,6 +133,7 @@ def ask_gemini(
 
         # ---------------- STREAM ----------------
         if stream:
+
             def _gen() -> Iterator[str]:
                 try:
                     response = client.models.generate_content_stream(
@@ -133,8 +145,14 @@ def ask_gemini(
                         text = getattr(chunk, "text", None)
                         if text:
                             yield text
-                except Exception as e:
-                    raise LLMError(str(e))
+                except (
+                    GeminiAPIError,
+                    OSError,
+                    RuntimeError,
+                    TypeError,
+                    ValueError,
+                ) as e:
+                    raise LLMError(str(e)) from e
 
             return _gen()
 
@@ -147,13 +165,20 @@ def ask_gemini(
 
         return getattr(response, "text", "")
 
-    except Exception as e:
-        raise LLMError(str(e))
+    except (
+        GeminiAPIError,
+        OSError,
+        RuntimeError,
+        TypeError,
+        ValueError,
+    ) as e:
+        raise LLMError(str(e)) from e
 
 
 # ============================================================
 # CLAUDE / ANTHROPIC
 # ============================================================
+
 
 def ask_claude(
     messages: list[dict[str, str]],
@@ -166,7 +191,10 @@ def ask_claude(
     """
     Anthropic Claude via the official Messages API.
     """
-    import anthropic
+    try:
+        import anthropic
+    except ImportError as error:
+        raise LLMError("The Anthropic provider is not installed.") from error
 
     if not api_key:
         raise LLMError("No Anthropic API key was provided.")
@@ -176,9 +204,7 @@ def ask_claude(
 
         # Strip system messages out; pass them via the dedicated system param
         chat_messages = [
-            message
-            for message in messages
-            if message.get("role") != "system"
+            message for message in messages if message.get("role") != "system"
         ]
 
         if not system:
@@ -193,6 +219,7 @@ def ask_claude(
 
         # ---------------- STREAM ----------------
         if stream:
+
             def _gen() -> Iterator[str]:
                 with client.messages.stream(
                     model=model,
@@ -214,19 +241,25 @@ def ask_claude(
             messages=chat_messages,
         )
 
-        return "".join(
-            block.text
-            for block in response.content
-            if block.type == "text"
-        )
+        return "".join(block.text for block in response.content if block.type == "text")
 
-    except Exception as e:
-        raise LLMError(str(e))
+    except (
+        anthropic.APIError,
+        AttributeError,
+        IndexError,
+        KeyError,
+        OSError,
+        RuntimeError,
+        TypeError,
+        ValueError,
+    ) as e:
+        raise LLMError(str(e)) from e
 
 
 # ============================================================
 # OLLAMA
 # ============================================================
+
 
 def ask_ollama(
     messages: list[dict[str, str]],
@@ -235,13 +268,18 @@ def ask_ollama(
     stream: bool = True,
     host: str | None = None,
 ):
-    import ollama
+    try:
+        import httpx
+        import ollama
+    except ImportError as error:
+        raise LLMError("The Ollama provider is not installed.") from error
 
     try:
         client = ollama.Client(host=host) if host else ollama
 
         # ---------------- STREAM ----------------
         if stream:
+
             def _gen() -> Iterator[str]:
                 response_stream = client.chat(
                     model=model,
@@ -251,11 +289,7 @@ def ask_ollama(
                 )
 
                 for chunk in response_stream:
-                    piece = (
-                        chunk
-                        .get("message", {})
-                        .get("content", "")
-                    )
+                    piece = chunk.get("message", {}).get("content", "")
                     if piece:
                         yield piece
 
@@ -270,8 +304,17 @@ def ask_ollama(
 
         return response["message"]["content"]
 
-    except Exception as e:
-        raise LLMError(str(e))
+    except (
+        AttributeError,
+        KeyError,
+        OSError,
+        RuntimeError,
+        TypeError,
+        ValueError,
+        httpx.HTTPError,
+        ollama.ResponseError,
+    ) as e:
+        raise LLMError(str(e)) from e
 
 
 # ============================================================
@@ -306,15 +349,10 @@ def ask(
 
     if provider == "Gemini":
         api_key = api_key or os.getenv("GEMINI_API_KEY", "")
-        model = model or os.getenv(
-            "GEMINI_MODEL",
-            "gemini-3.5-flash-lite"
-        )
+        model = model or os.getenv("GEMINI_MODEL", "gemini-3.5-flash-lite")
 
         if not api_key:
-            raise LLMError(
-                "Gemini API key missing. Set GEMINI_API_KEY in .env."
-            )
+            raise LLMError("Gemini API key missing. Set GEMINI_API_KEY in .env.")
 
         return ask_gemini(
             messages=messages,
@@ -348,15 +386,11 @@ def ask(
             model=model or "llama3",
             temperature=temperature,
             stream=stream,
-            host=ollama_host or os.getenv(
-                "OLLAMA_HOST",
-                "http://localhost:11434"
-            ),
+            host=ollama_host or os.getenv("OLLAMA_HOST", "http://localhost:11434"),
         )
 
     else:
         raise LLMError(f"Unknown provider: {provider}")
-
 
 
 # ============================================================
@@ -368,12 +402,13 @@ def ask(
 # tool_use blocks to an executor, appends tool_result blocks, loops.
 # Capped at `max_iterations` to prevent runaway loops.
 
+
 def ask_claude_with_tools(
     messages: list[dict[str, str]],
     api_key: str,
     model: str,
     tools: list,
-    executor,                        # ToolExecutor instance
+    executor,  # ToolExecutor instance
     temperature: float = 0.7,
     max_iterations: int = 5,
 ):
@@ -419,8 +454,17 @@ def ask_claude_with_tools(
                 tool_choice={"type": "auto"},
                 messages=chat_messages,
             )
-        except Exception as e:
-            raise LLMError(str(e))
+        except (
+            anthropic.APIError,
+            AttributeError,
+            IndexError,
+            KeyError,
+            OSError,
+            RuntimeError,
+            TypeError,
+            ValueError,
+        ) as e:
+            raise LLMError(str(e)) from e
 
         stop_reason = getattr(response, "stop_reason", None)
 
@@ -443,11 +487,13 @@ def ask_claude_with_tools(
             if envelope is not None:
                 # Record what we got back so far.
                 for block in tool_use_blocks:
-                    tool_calls.append({
-                        "tool_name": getattr(block, "name", ""),
-                        "tool_input": getattr(block, "input", {}) or {},
-                        "result": "(awaiting confirmation)",
-                    })
+                    tool_calls.append(
+                        {
+                            "tool_name": getattr(block, "name", ""),
+                            "tool_input": getattr(block, "input", {}) or {},
+                            "result": "(awaiting confirmation)",
+                        }
+                    )
                 return {
                     "text": "\n".join(text_parts) or None,
                     "tool_calls": tool_calls,
@@ -458,26 +504,30 @@ def ask_claude_with_tools(
 
             # Append the assistant turn (the tool_use blocks) plus the
             # tool_result blocks so Anthropic sees them on the next call.
-            chat_messages.append({
-                "role": "assistant",
-                "content": [
-                    {
-                        "type": "tool_use",
-                        "id": getattr(block, "id", ""),
-                        "name": getattr(block, "name", ""),
-                        "input": getattr(block, "input", {}) or {},
-                    }
-                    for block in tool_use_blocks
-                ],
-            })
+            chat_messages.append(
+                {
+                    "role": "assistant",
+                    "content": [
+                        {
+                            "type": "tool_use",
+                            "id": getattr(block, "id", ""),
+                            "name": getattr(block, "name", ""),
+                            "input": getattr(block, "input", {}) or {},
+                        }
+                        for block in tool_use_blocks
+                    ],
+                }
+            )
             chat_messages.append({"role": "user", "content": results})
 
             for block, result in zip(tool_use_blocks, results):
-                tool_calls.append({
-                    "tool_name": getattr(block, "name", ""),
-                    "tool_input": getattr(block, "input", {}) or {},
-                    "result": result.get("content", ""),
-                })
+                tool_calls.append(
+                    {
+                        "tool_name": getattr(block, "name", ""),
+                        "tool_input": getattr(block, "input", {}) or {},
+                        "result": result.get("content", ""),
+                    }
+                )
 
             # If the model also emitted text alongside tool_use, keep
             # it for the final response (most calls won't, but be safe).

@@ -14,6 +14,7 @@ class FakeQuery:
         def call(*args, **kwargs):
             self.calls.append((name, args, kwargs))
             return self
+
         return call
 
     def execute(self):
@@ -58,16 +59,20 @@ class CloudMemoryTests(unittest.TestCase):
         self.assertEqual(row["kind"], "project")
 
     def test_recall_uses_only_the_requested_owner(self):
-        client = FakeSupabase([{
-            "id": "mem-1",
-            "kind": "project",
-            "content": "PlantAI uses TensorFlow",
-            "metadata": {"project": "PlantAI"},
-            "importance": 0.9,
-            "confidence": 1.0,
-            "created_at": "2026-11-11T00:00:00+00:00",
-            "score": 0.8,
-        }])
+        client = FakeSupabase(
+            [
+                {
+                    "id": "mem-1",
+                    "kind": "project",
+                    "content": "PlantAI uses TensorFlow",
+                    "metadata": {"project": "PlantAI"},
+                    "importance": 0.9,
+                    "confidence": 1.0,
+                    "created_at": "2026-11-11T00:00:00+00:00",
+                    "score": 0.8,
+                }
+            ]
+        )
         with patch("jaguar_core.memory.get_supabase_client", return_value=client):
             entries = memory.recall(
                 "continue PlantAI",
@@ -83,11 +88,13 @@ class CloudMemoryTests(unittest.TestCase):
     def test_updates_and_deletes_are_owner_scoped(self):
         client = FakeSupabase([{"id": "mem-1"}])
         with patch("jaguar_core.memory.get_supabase_client", return_value=client):
-            self.assertTrue(memory.update_memory(
-                "mem-1",
-                "Updated project context",
-                user_id="account-1",
-            ))
+            self.assertTrue(
+                memory.update_memory(
+                    "mem-1",
+                    "Updated project context",
+                    user_id="account-1",
+                )
+            )
             self.assertTrue(memory.forget("mem-1", user_id="account-1"))
 
         filters = [call for call in client.calls if call[0] == "eq"]

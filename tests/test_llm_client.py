@@ -53,10 +53,12 @@ class GeminiClientTests(unittest.TestCase):
         )
 
     def test_gemini_stream_request_uses_google_genai(self):
-        self.models.generate_content_stream.return_value = iter([
-            types.SimpleNamespace(text="hel"),
-            types.SimpleNamespace(text="lo"),
-        ])
+        self.models.generate_content_stream.return_value = iter(
+            [
+                types.SimpleNamespace(text="hel"),
+                types.SimpleNamespace(text="lo"),
+            ]
+        )
 
         result = ask_gemini(
             [{"role": "user", "content": "Say hello"}],

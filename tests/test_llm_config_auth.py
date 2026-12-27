@@ -64,7 +64,7 @@ class LLMConfigAccessTests(unittest.TestCase):
             state.set_llm_config(
                 user_id="isolated-user",
                 provider="Gemini",
-                model="gemini-3.5-flash-lite"
+                model="gemini-3.5-flash-lite",
             )
 
             self.assertNotEqual(

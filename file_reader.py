@@ -45,6 +45,7 @@ def _extract_txt(path: str) -> str:
 def _extract_pdf(source) -> str:
     try:
         from PyPDF2 import PdfReader
+        from PyPDF2.errors import FileNotDecryptedError, PdfReadError, PdfStreamError
     except ImportError:
         return "(PDF reading requires PyPDF2 - run: pip install PyPDF2)"
 
@@ -57,27 +58,36 @@ def _extract_pdf(source) -> str:
         if not text:
             return "(No extractable text found in this PDF. Scanned PDFs require OCR.)"
         return text
-    except Exception as e:
+    except (
+        FileNotDecryptedError,
+        OSError,
+        PdfReadError,
+        PdfStreamError,
+        TypeError,
+        ValueError,
+    ) as e:
         return f"(Could not read this PDF: {e})"
 
 
 def _extract_docx(source) -> str:
     try:
         import docx
+        from docx.opc.exceptions import PackageNotFoundError
     except ImportError:
         return "(Word reading requires python-docx - run: pip install python-docx)"
 
     try:
         document = docx.Document(source)
         return "\n".join(p.text for p in document.paragraphs)
-    except Exception as e:
+    except (OSError, PackageNotFoundError, TypeError, ValueError) as e:
         return f"(Could not read this Word document: {e})"
 
 
 def _extract_image(source) -> str:
     try:
         import pytesseract
-        from PIL import Image
+        from PIL import Image, UnidentifiedImageError
+        from pytesseract import TesseractError, TesseractNotFoundError
     except ImportError:
         return (
             "(Image received. Text extraction from images needs "
@@ -94,7 +104,14 @@ def _extract_image(source) -> str:
         if not text:
             return "(No readable text found in this image via OCR.)"
         return text
-    except Exception as e:
+    except (
+        OSError,
+        TesseractError,
+        TesseractNotFoundError,
+        TypeError,
+        UnidentifiedImageError,
+        ValueError,
+    ) as e:
         return f"(Could not OCR this image: {e})"
 
 
