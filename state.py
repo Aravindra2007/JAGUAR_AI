@@ -13,8 +13,12 @@ import os
 import threading
 import time
 
+from flask import logging
+
 # overlay is imported lazily in set_status() to avoid requiring
 # tkinter (and a display) at module import time in headless servers.
+
+
 
 _lock = threading.RLock()
 
@@ -164,9 +168,10 @@ def set_status(status):
     try:
         import overlay
         overlay.update_overlay(status)
-    except Exception:
-        pass
-
+    except (ImportError, OSError, RuntimeError, AttributeError):
+        logging.getLogger(__name__).exception(
+            "Failed to update Jaguar overlay"
+        )
 
 def set_text(text):
     global _current_text
