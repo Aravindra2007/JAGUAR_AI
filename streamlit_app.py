@@ -1,4 +1,5 @@
 import base64
+import logging
 import uuid
 from datetime import datetime
 
@@ -10,6 +11,8 @@ import languages
 import state
 from listener import VoiceListener
 from router import CommandRouter
+
+logger = logging.getLogger(__name__)
 
 # ---------------------------------------------------------------
 # UI CONFIG
@@ -27,6 +30,7 @@ chat_history_id = st.session_state.chat_history_id
 # ---------------------------------------------------------------
 # GLOBAL STYLES (Futuristic UI)
 # ---------------------------------------------------------------
+
 
 def set_bg(image_file):
     with open(image_file, "rb") as f:
@@ -105,11 +109,13 @@ def set_bg(image_file):
 
         </style>
         """,
-        unsafe_allow_html=True
+        unsafe_allow_html=True,
     )
+
 
 # 👉 your JPG file
 set_bg("back.png")
+
 
 # ---------------------------------------------------------------
 # Sidebar Logo (Circle + Glow)
@@ -117,6 +123,7 @@ set_bg("back.png")
 def get_base64(img_path):
     with open(img_path, "rb") as f:
         return base64.b64encode(f.read()).decode()
+
 
 img_base64 = get_base64("logo1.png")
 
@@ -130,8 +137,9 @@ st.sidebar.markdown(
         <h2 style="color:white;">Jaguar AI</h2>
     </div>
     """,
-    unsafe_allow_html=True
+    unsafe_allow_html=True,
 )
+
 
 # ---------------------------------------------------------------
 # Singletons
@@ -140,11 +148,13 @@ st.sidebar.markdown(
 def get_router():
     return CommandRouter()
 
+
 @st.cache_resource
 def get_listener():
     vl = VoiceListener()
     vl.start()
     return vl
+
 
 router = get_router()
 listener = get_listener()
@@ -154,6 +164,7 @@ listener = get_listener()
 # ---------------------------------------------------------------
 try:
     from streamlit_autorefresh import st_autorefresh
+
     st_autorefresh(interval=1500, key="jaguar_autorefresh")
 except ImportError:
     st.sidebar.caption("Tip: pip install streamlit-autorefresh")
@@ -213,22 +224,13 @@ st.sidebar.info(current_text)
 st.sidebar.divider()
 
 with st.sidebar.expander("🧠 LLM settings", expanded=False):
-
     cfg = state.get_llm_config()
 
     # Enable / Disable LLM
-    llm_enabled = st.toggle(
-        "Enable LLM",
-        value=cfg["enabled"]
-    )
+    llm_enabled = st.toggle("Enable LLM", value=cfg["enabled"])
 
     # Provider list
-    provider_options = [
-        "OpenAI",
-        "Gemini",
-        "Claude (Anthropic)",
-        "Ollama (local)"
-    ]
+    provider_options = ["OpenAI", "Gemini", "Claude (Anthropic)", "Ollama (local)"]
 
     provider = st.selectbox(
         "Provider",
@@ -237,7 +239,7 @@ with st.sidebar.expander("🧠 LLM settings", expanded=False):
             provider_options.index(cfg["provider"])
             if cfg["provider"] in provider_options
             else 0
-        )
+        ),
     )
 
     # Tool-use settings are shared by all providers.
@@ -249,22 +251,14 @@ with st.sidebar.expander("🧠 LLM settings", expanded=False):
     # ===========================================================
 
     if provider == "OpenAI":
-
         api_key = st.text_input(
-            "OpenAI API key",
-            value=cfg.get("api_key", ""),
-            type="password"
+            "OpenAI API key", value=cfg.get("api_key", ""), type="password"
         )
 
         model = st.selectbox(
             "OpenAI Model",
-            [
-                "gpt-4o-mini",
-                "gpt-4o",
-                "gpt-4.1-mini",
-                "gpt-4.1"
-            ],
-            index=0
+            ["gpt-4o-mini", "gpt-4o", "gpt-4.1-mini", "gpt-4.1"],
+            index=0,
         )
 
         ollama_host = cfg.get("ollama_host", "")
@@ -274,12 +268,11 @@ with st.sidebar.expander("🧠 LLM settings", expanded=False):
     # ===========================================================
 
     elif provider == "Gemini":
-
         api_key = st.text_input(
             "Google AI Studio API key",
             value=cfg.get("api_key", ""),
             type="password",
-            help="Create your Gemini API key in Google AI Studio."
+            help="Create your Gemini API key in Google AI Studio.",
         )
 
         model = st.selectbox(
@@ -288,7 +281,7 @@ with st.sidebar.expander("🧠 LLM settings", expanded=False):
                 "gemini-3.5-flash-lite",
                 "gemini-2.5-pro",
             ],
-            index=0
+            index=0,
         )
 
         ollama_host = cfg.get("ollama_host", "")
@@ -298,11 +291,8 @@ with st.sidebar.expander("🧠 LLM settings", expanded=False):
     # ===========================================================
 
     elif provider == "Claude (Anthropic)":
-
         api_key = st.text_input(
-            "Anthropic API key",
-            value=cfg.get("api_key", ""),
-            type="password"
+            "Anthropic API key", value=cfg.get("api_key", ""), type="password"
         )
 
         model = st.selectbox(
@@ -316,7 +306,7 @@ with st.sidebar.expander("🧠 LLM settings", expanded=False):
             help=(
                 "Pick a current Anthropic frontier model. "
                 "Sonnet = balanced, Opus = strongest, Haiku = fastest/cheapest."
-            )
+            ),
         )
 
         ollama_host = cfg.get("ollama_host", "")
@@ -326,18 +316,13 @@ with st.sidebar.expander("🧠 LLM settings", expanded=False):
     # ===========================================================
 
     else:
-
         # Ollama does not require an API key
         api_key = ""
 
-        model = st.text_input(
-            "Ollama Model",
-            value=cfg.get("model") or "llama3"
-        )
+        model = st.text_input("Ollama Model", value=cfg.get("model") or "llama3")
 
         ollama_host = st.text_input(
-            "Ollama Host",
-            value=cfg.get("ollama_host") or "http://localhost:11434"
+            "Ollama Host", value=cfg.get("ollama_host") or "http://localhost:11434"
         )
 
     st.markdown("---")
@@ -372,15 +357,14 @@ with st.sidebar.expander("🧠 LLM settings", expanded=False):
         min_value=0.0,
         max_value=1.5,
         value=float(cfg.get("temperature", 0.7)),
-        step=0.1
+        step=0.1,
     )
 
     system_prompt = st.text_area(
         "System prompt",
         value=cfg.get(
-            "system_prompt",
-            "You are Jaguar AI, a helpful personal AI assistant."
-        )
+            "system_prompt", "You are Jaguar AI, a helpful personal AI assistant."
+        ),
     )
 
     # Save configuration
@@ -405,7 +389,9 @@ lang_options = languages.list_languages()
 selected_language = st.sidebar.selectbox(
     "Assistant language",
     lang_options,
-    index=lang_options.index(current_language) if current_language in lang_options else 0,
+    index=lang_options.index(current_language)
+    if current_language in lang_options
+    else 0,
     label_visibility="collapsed",
 )
 
@@ -433,7 +419,7 @@ with st.sidebar.expander("🤖 Student agents", expanded=False):
 st.title("Jaguar AI Assistant")
 
 now = datetime.now()
-current_time = now.strftime("%I:%M %p")   # 12-hour format
+current_time = now.strftime("%I:%M %p")  # 12-hour format
 current_date = now.strftime("%A, %d %B %Y")
 
 st.markdown(
@@ -454,11 +440,8 @@ st.markdown(
         <span>⏰ {current_time}</span>
     </div>
     """,
-    unsafe_allow_html=True
+    unsafe_allow_html=True,
 )
-
-
-
 
 
 for entry in state.get_history(user_id=chat_history_id):
@@ -476,17 +459,26 @@ for entry in state.get_history(user_id=chat_history_id):
             st.write(envelope.get("prompt", "Approve or deny this action."))
             col_yes, col_no = st.columns(2)
             with col_yes:
-                if st.button("✅ Approve", key=f"confirm_yes_{envelope.get('token', '')}"):
+                if st.button(
+                    "✅ Approve", key=f"confirm_yes_{envelope.get('token', '')}"
+                ):
                     try:
-                        result = router.process_with_confirmation(envelope.get("token", ""), "yes")
+                        result = router.process_with_confirmation(
+                            envelope.get("token", ""), "yes"
+                        )
                     except Exception as e:
-                        result = f"Sorry Sir, something went wrong running that action: {e}"
+                        logger.exception("Confirmed action execution failed")
+                        result = (
+                            f"Sorry Sir, something went wrong running that action: {e}"
+                        )
                     state.update_pending_confirmation_history(
                         envelope.get("token", ""),
                         result,
                         user_id=chat_history_id,
                     )
-                    state.set_status("Awaiting confirmation" if isinstance(result, dict) else "Idle")
+                    state.set_status(
+                        "Awaiting confirmation" if isinstance(result, dict) else "Idle"
+                    )
                     state.set_text(
                         f"[Awaiting confirmation] {(result.get('envelope') or {}).get('prompt', '')}"
                         if isinstance(result, dict)
@@ -495,13 +487,17 @@ for entry in state.get_history(user_id=chat_history_id):
                     st.rerun()
             with col_no:
                 if st.button("❌ Deny", key=f"confirm_no_{envelope.get('token', '')}"):
-                    result = router.process_with_confirmation(envelope.get("token", ""), "no")
+                    result = router.process_with_confirmation(
+                        envelope.get("token", ""), "no"
+                    )
                     state.update_pending_confirmation_history(
                         envelope.get("token", ""),
                         result,
                         user_id=chat_history_id,
                     )
-                    state.set_status("Awaiting confirmation" if isinstance(result, dict) else "Idle")
+                    state.set_status(
+                        "Awaiting confirmation" if isinstance(result, dict) else "Idle"
+                    )
                     state.set_text(
                         f"[Awaiting confirmation] {(result.get('envelope') or {}).get('prompt', '')}"
                         if isinstance(result, dict)
@@ -525,7 +521,7 @@ if prompt:
     typing_placeholder = st.empty()
     typing_placeholder.markdown(
         '<div class="typing"><span></span><span></span><span></span></div>',
-        unsafe_allow_html=True
+        unsafe_allow_html=True,
     )
 
     response = router.process(text, history_id=chat_history_id)

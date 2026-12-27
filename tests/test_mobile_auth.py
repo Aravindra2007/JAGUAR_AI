@@ -26,9 +26,9 @@ class MobileAuthenticationTests(unittest.TestCase):
                 return_value={"email": "user@example.com", "email_verified": False},
             ),
             patch("api.mobile_api.db.get_user_by_email") as lookup,
+            self.assertRaises(HTTPException) as raised,
         ):
-            with self.assertRaises(HTTPException) as raised:
-                _authenticated_user(credentials)
+            _authenticated_user(credentials)
 
         self.assertEqual(raised.exception.status_code, 403)
         lookup.assert_not_called()
@@ -59,9 +59,9 @@ class MobileAuthenticationTests(unittest.TestCase):
                 return_value={"email": "user@example.com", "email_verified": True},
             ),
             patch("api.mobile_api.db.get_user_by_email", return_value=None),
+            self.assertRaises(HTTPException) as raised,
         ):
-            with self.assertRaises(HTTPException) as raised:
-                _authenticated_user(credentials)
+            _authenticated_user(credentials)
 
         self.assertEqual(raised.exception.status_code, 403)
 
